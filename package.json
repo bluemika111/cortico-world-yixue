@@ -1,0 +1,76 @@
+{
+  "name": "cortico-world-yixue",
+  "version": "0.7.5",
+  "type": "module",
+  "description": "Cortico World: watch Rain Classroom and Chaoxing courses and hand Coo homework and exam deadlines before they pass, plus an imported class timetable",
+  "license": "MIT",
+  "author": "懒懒小星鱼 <155210935+bluemika111@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluemika111/cortico-world-yixue.git"
+  },
+  "homepage": "https://github.com/bluemika111/cortico-world-yixue#readme",
+  "bugs": {
+    "url": "https://github.com/bluemika111/cortico-world-yixue/issues"
+  },
+  "keywords": [
+    "cortico-world",
+    "cortico",
+    "yixue",
+    "yuketang",
+    "chaoxing",
+    "rain-classroom",
+    "timetable",
+    "deadline"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.28.6",
+  "main": "./src/index.ts",
+  "cortico": {
+    "kind": "world",
+    "api": 6,
+    "displayName": "Learn Together",
+    "webUiClient": "dist/webui.js",
+    "locales": {
+      "zh": {
+        "displayName": "一起学",
+        "description": "定期查看雨课堂与学习通的课程活动，把未完成的作业与考试的截止时间提前递给她：新作业出现时说一声，临近截止再提醒一次。"
+      },
+      "en": {
+        "displayName": "Learn Together",
+        "description": "Polls Rain Classroom and Chaoxing courses and hands Coo upcoming homework and exam deadlines: once when a new one appears, again shortly before it closes."
+      }
+    },
+    "tags": [],
+    "describe": "describe.json"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "describe.json"
+  ],
+  "scripts": {
+    "build:webui": "esbuild src/webui/client.ts --bundle --format=esm --platform=browser --target=es2020 --outfile=dist/webui.js",
+    "gen:describe": "esbuild scripts/gen-describe.ts --bundle --platform=node --format=esm --outfile=scripts/.gen-describe.mjs && node scripts/.gen-describe.mjs",
+    "build": "npm run gen:describe && npm run build:webui",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "cortico": "^0.2.3",
+    "esbuild": "^0.28.2",
+    "jsdom": "31.0.1",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  }
+}

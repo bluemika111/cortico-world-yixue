@@ -1,0 +1,129 @@
+{
+  "tools": [
+    {
+      "name": "yixue_check",
+      "description": "Pull the student's Rain Classroom courses and activities now, and list unfinished homework and exams that carry a deadline, soonest first. Read-only; the same check also advances the reminders.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "立刻拉一轮雨课堂与学习通的课程活动，列出未完成且带截止时间的作业与考试，按截止先后排序。",
+        "en": "Pulls Rain Classroom and Chaoxing course activities right now and lists unfinished homework and exams with deadlines, soonest first."
+      }
+    },
+    {
+      "name": "yixue_status",
+      "description": "Report which Rain Classroom servers are logged in, when the last check ran, the reminder windows, and the last failure. Read-only.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "查看登录了哪些平台、上次检查时间、提醒窗口与上次失败原因。",
+        "en": "Reports which platforms are logged in, the last check time, the reminder windows and the last failure."
+      }
+    },
+    {
+      "name": "yixue_set_session",
+      "description": "Save an operator-supplied Rain Classroom web session cookie (the whole Cookie header value from a logged-in browser) for the Changjiang server. Prefer the panel's login window; call this only when the operator hands over a cookie directly.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cookie": {
+            "type": "string",
+            "description": "The complete Cookie header value copied from a logged-in changjiang.yuketang.cn request."
+          }
+        },
+        "required": [
+          "cookie"
+        ]
+      },
+      "tags": [
+        "write"
+      ],
+      "summary": {
+        "zh": "保存操作者提供的长江雨课堂网页端 Cookie，之后用它继续检查。",
+        "en": "Saves the operator-supplied Rain Classroom web session cookie for later checks."
+      }
+    },
+    {
+      "name": "yixue_timetable",
+      "description": "Read the imported class timetable: what classes are on today, tomorrow, this week or a given week, with time, room and teacher. Read-only.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "when": {
+            "type": "string",
+            "enum": [
+              "today",
+              "tomorrow",
+              "week",
+              "next"
+            ],
+            "description": "Which slice to read. Defaults to today."
+          },
+          "week": {
+            "type": "number",
+            "description": "With when=week, read this exact week number instead of the current one."
+          }
+        }
+      },
+      "tags": [
+        "read"
+      ],
+      "summary": {
+        "zh": "读已导入的课表：今天、明天、本周或某一周有什么课，带节次时间、地点与老师。只读。",
+        "en": "Reads the imported class timetable: today, tomorrow, this week or a given week, with time, room and teacher. Read-only."
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "yixue.new_item",
+      "description": {
+        "zh": "第一次发现一条未完成、带截止时间的作业或考试；正文说明来自雨课堂还是学习通，并给出课程、标题、截止时间与剩余时间。",
+        "en": "A homework or exam with a deadline was seen for the first time; the text names the platform (Rain Classroom or Chaoxing), the course, the title, the deadline and the time left."
+      }
+    },
+    {
+      "type": "yixue.due_soon",
+      "description": {
+        "zh": "一条未完成的作业或考试进入提前提醒窗口，或到了最后提醒窗口；正文标明平台。",
+        "en": "An unfinished homework or exam entered the early reminder window or the final one; the text names the platform."
+      }
+    },
+    {
+      "type": "yixue.session_expired",
+      "description": {
+        "zh": "某个平台的登录态缺失或失效，那边的检查暂停；正文说明是哪一边、为什么。",
+        "en": "A platform login is missing or expired and checks for it are paused; the text says which one and why."
+      }
+    },
+    {
+      "type": "yixue.class_soon",
+      "description": {
+        "zh": "课表里的一节课快开始（默认提前 15 分钟）；正文给课程、节次时间、地点、老师与还剩几分钟。",
+        "en": "A class from the imported timetable is about to start (15 minutes ahead by default); the text gives the course, its time, room, teacher and how many minutes are left."
+      }
+    }
+  ],
+  "prompts": [
+    {
+      "key": "worlds.yixue.envPrompt",
+      "title": "一起学 · 环境提示词",
+      "role": "envPrompt",
+      "content": "这个扩展盯着三个地方：雨课堂（长江、官服等服务器）、学习通（chaoxing.com），还有学生自己导入的课表。\n\n**作业与考试（雨课堂、学习通）**：每半小时左右（可配置）用登录 Cookie 拉一次课程列表和每门课的活动，挑出带截止时间、尚未完成的作业与考试。\n\n**课表（学生自己导入）**：来源可能是教务系统导出的表格、WakeUp 课程表的 CSV，或日历文件。它不是从网上拉的，是学生填进来导进来的，所以**可能过期**——调课、停课不一定会更新。\n\n事件有四种：\n\n- `yixue.new_item`：第一次发现一条新的未完成作业或考试，正文有平台（雨课堂/学习通）、课程、标题、截止时间和剩余时间。\n- `yixue.due_soon`：某条作业或考试进入提醒窗口（默认距截止 24 小时，以及 6 小时）时再来一次。\n- `yixue.class_soon`：课表里的一节课快开始了（默认提前 15 分钟），正文有课程、节次时间、地点、老师和还剩几分钟。\n- `yixue.session_expired`：某个平台的登录 Cookie 缺失或失效，那边的检查暂停；正文说明是哪一边、为什么。\n\n这些是事实，不是请求。要不要提醒、怎么开口，按你的人设和此刻的情况决定；也可以什么都不做。\n\n学生问「还有什么作业」「哪个快截止了」时，用 `yixue_check` 现查一次，回执按截止先后排好（雨课堂与学习通一起）。问课表——「今天有课吗」「下节是什么」「这周几节课」——用 `yixue_timetable`（today / tomorrow / week / next）。问配置、上次检查或为什么没提醒时，用 `yixue_status`。\n\n引用课表时带上「按课表」这种限定，别把课表当绝对事实：课表里没有的课不等于没上，课表里有的也可能已经调走了。\n\n登录由操作者在面板里完成：「雨课堂」面板有各服务器的登录按钮，「学习通」面板有学习通的登录按钮。点登录会在本机打开一个专用浏览器窗口，扫码或输入账号后自动保存登录态。Cookie 过期时，请操作者重新打开对应面板登录一次。\n\n课表也由操作者在「课表」面板里导入（选文件或粘贴），导入时设置学期第 1 周周一与节次时间；这些不能替你改，要改就让操作者去面板。\n\n只有操作者明确把 Cookie 直接贴给你时，才调用 `yixue_set_session` 保存雨课堂的 Cookie（只支持长江服务器）；学习通的登录走面板。Cookie 不要写进对话正文、记忆或其他文件。\n"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+node_modules/
+scratch/
+.test-tmp/
+*.log
+*.tsbuildinfo
+scripts/.gen-describe.mjs
+.npm-cache/
+.env
+.env.*
+
+# dist/webui.js 是构建产物，但**故意提交**：
+# 从本机目录安装或直接 clone 的人要拿到能用的包，而不是缺面板产物的半成品。
+# 改了 src/webui 之后记得跑 `pnpm run build:webui` 再提交。
