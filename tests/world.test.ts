@@ -416,8 +416,9 @@ describe('YixueWorld', () => {
   it('上课前按配置投递 class_soon，同一次课只报一遍', async () => {
     vi.useFakeTimers();
     const dataDir = mkdtempSync(join(tmpdir(), 'yixue-world-'));
-    // 2026-12-08 12:00 +08 = 周二，第 1 周（学期从 12-07 开始）。
-    const at = Date.parse('2026-12-08T04:00:00.000Z');
+    // 用**本地**时间造「2026-12-08 12:00」：节次时间按本地时区算，
+    // 写成固定 UTC 时间戳的话，CI 的机器跑在 UTC 就会差 8 小时。
+    const at = new Date(2026, 11, 8, 12, 0, 0).getTime();
     const world = new YixueWorld({
       cfg: { ...YIXUE_DEFAULTS, enabled: false, classRemindMinutes: 15 },
       timezone: 'Asia/Shanghai',
