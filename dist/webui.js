@@ -27652,7 +27652,9 @@ var text = {
   pasteTitle: "\u6216\u8005\u76F4\u63A5\u7C98\u8D34",
   pasteHint: "\u4ECE Excel \u91CC\u6846\u9009\u590D\u5236\u7C98\u8D34\u8FC7\u6765\u4E5F\u884C\uFF08Tab \u5206\u9694\uFF09\uFF1B\u5DF2\u7ECF\u662F CSV \u6587\u672C\u4E5F\u53EF\u4EE5\u76F4\u63A5\u8D34\u3002",
   pastePlaceholder: "\u8BFE\u7A0B\u540D\u79F0,\u661F\u671F,\u5F00\u59CB\u8282\u6570,\u7ED3\u675F\u8282\u6570,\u8001\u5E08,\u5730\u70B9,\u5468\u6570",
-  templateHint: "\u6CA1\u6709\u5BFC\u51FA\u6587\u4EF6\u4E5F\u80FD\u624B\u586B\uFF1A\u4E0B\u8F7D\u6A21\u677F\uFF0C\u6309\u884C\u586B\u597D\u518D\u7528\u4E0A\u9762\u7684\u300C\u6311\u9009\u6587\u4EF6\u300D\u5BFC\u8FDB\u6765\u3002",
+  templateHint: "\u6CA1\u6709\u5BFC\u51FA\u6587\u4EF6\u4E5F\u80FD\u624B\u586B\uFF1A\u4E0B\u8F7D\u6A21\u677F\uFF0C\u6309\u884C\u586B\u597D\u518D\u7528\u4E0A\u9762\u7684\u300C\u9009\u62E9\u6587\u4EF6\u300D\u5BFC\u8FDB\u6765\u3002",
+  pickFile: "\u9009\u62E9\u8BFE\u8868\u6587\u4EF6\u2026",
+  noFile: "\u652F\u6301 .xls / .xlsx / .csv / .ics",
   downloadTemplate: "\u4E0B\u8F7D CSV \u6A21\u677F",
   exportCsv: "\u5BFC\u51FA\u5F53\u524D\u8BFE\u8868\uFF08CSV\uFF09",
   csvNote: "\u90FD\u5E26 BOM\uFF0CExcel \u53CC\u51FB\u5C31\u80FD\u5F00\uFF1B\u5BFC\u51FA\u7684\u6587\u4EF6\u542B\u5B66\u671F\u5F00\u59CB\u65E5\u4E0E\u8282\u6B21\u8868\uFF0C\u80FD\u539F\u6837\u5BFC\u56DE\u6765\u3002",
@@ -27731,9 +27733,12 @@ var CSS = `
 .tbl textarea { min-height:150px; font-family:ui-monospace,Consolas,monospace; resize:vertical; }
 .tbl .field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
 .tbl .field label { font-size:12px; color:var(--muted); }
-.tbl .file-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+.tbl .file-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+.tbl .hidden-file { display:none; }
 .tbl .file-actions button { background:var(--soft); border-color:var(--edge-2); color:var(--fg); font-weight:500; }
 .tbl .file-actions button:hover { border-color:var(--accent,#00a870); color:var(--accent,#00a870); }
+.tbl .file-actions button.primary { background:var(--accent,#00a870); border-color:var(--accent,#00a870); color:var(--on-accent,#fff); }
+.tbl .file-actions button.primary:hover { filter:brightness(1.06); color:var(--on-accent,#fff); }
 .tbl .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .tbl .warn { border-left:3px solid var(--warn,#96743b); background:color-mix(in srgb,var(--warn,#96743b) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; color:var(--fg); white-space:pre-wrap; }
 .tbl .ok { border-left:3px solid var(--ok,#19815e); background:color-mix(in srgb,var(--ok,#19815e) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; }
@@ -27993,15 +27998,24 @@ var timetablePanel = {
       const input = doc.createElement("input");
       input.type = "file";
       input.accept = ".xls,.xlsx,.csv,.tsv,.txt,.ics";
+      input.className = "hidden-file";
+      const picked = el(doc, "span", "sub", text.noFile);
       input.addEventListener(
         "change",
         () => {
           const file = input.files?.[0];
-          if (file) void readFile(file);
+          if (!file) return;
+          picked.textContent = file.name;
+          void readFile(file);
         },
         { signal: ctx.signal }
       );
-      fileField.append(input);
+      const pickRow = el(doc, "div", "file-actions");
+      pickRow.append(
+        button(text.pickFile, () => input.click(), "primary"),
+        picked
+      );
+      fileField.append(input, pickRow);
       fileField.append(el(doc, "div", "sub", text.templateHint));
       const csvRow = el(doc, "div", "file-actions");
       csvRow.append(
@@ -28293,8 +28307,6 @@ background:var(--panel-bg);border-radius:14px;padding:26px 24px 40px;min-height:
 border-radius:18px;padding:26px 28px;display:flex;align-items:center;gap:18px;position:relative;overflow:hidden;margin-bottom:26px}
 .ytk .hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;
 background:radial-gradient(circle,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%)}
-.ytk .hero-icon{width:54px;height:54px;border-radius:15px;flex:none;display:grid;place-items:center;
-background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);font-size:24px}
 .ytk .hero h1{font-size:21px;font-weight:650;margin:0}
 .ytk .hero p{font-size:12px;color:var(--panel-text-2);margin:8px 0 0;line-height:1.7}
 .ytk .kicker{display:flex;align-items:center;gap:12px;margin:30px 0 14px;font-size:12px;color:var(--panel-text-3);letter-spacing:1px;font-weight:600}
@@ -28303,7 +28315,7 @@ background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 4
 .ytk .server{display:flex;align-items:center;gap:14px;text-align:left;background:var(--panel-surface);
 border:1px solid var(--panel-edge);border-radius:14px;padding:18px 20px;color:var(--panel-text);transition:.2s var(--ease)}
 .ytk .server:hover{transform:translateY(-3px);border-color:var(--sc);background:var(--panel-surface-2)}
-.ytk .sicon{width:42px;height:42px;border-radius:11px;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}
+.ytk .scdot{width:10px;height:10px;border-radius:50%;flex:none}
 .ytk .sinfo{flex:1;min-width:0;text-align:left}
 .ytk .sname{font-size:15px;font-weight:600;display:block}
 .ytk .sdesc{font-size:11px;color:var(--panel-text-3);margin-top:4px;display:block}
@@ -28342,7 +28354,6 @@ border:1px solid var(--panel-edge);border-radius:14px;padding:18px 20px;color:va
 .ytk .more-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .ytk .more-server{display:flex;align-items:center;gap:12px;background:var(--panel-surface);border:1px solid var(--panel-edge);border-radius:11px;padding:12px 14px;color:var(--panel-text);text-align:left}
 .ytk .more-server:hover{border-color:var(--sc)}
-.ytk .more-server .sicon{width:34px;height:34px;font-size:13px}
 .ytk .more-server .ms-name{font-size:12px;font-weight:600;flex:1}
 .ytk .ms-add{font-size:11px;color:var(--accent);font-weight:600}
 .ytk .back{display:inline-flex;align-items:center;gap:7px;background:var(--panel-surface);border:1px solid var(--panel-edge);border-radius:9px;color:var(--panel-text-2);padding:9px 14px;font-size:12px;margin-bottom:18px}
@@ -28358,7 +28369,6 @@ border:1px solid var(--panel-edge);border-radius:14px;padding:18px 20px;color:va
 .ytk .feeds{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .ytk .feed{display:flex;gap:12px;background:var(--panel-surface);border:1px solid var(--panel-edge);border-radius:12px;padding:14px 16px}
 .ytk .feed:hover{border-color:var(--panel-edge-strong)}
-.ytk .ficon{width:34px;height:34px;border-radius:9px;flex:none;display:grid;place-items:center;font-size:14px;font-weight:700}
 .ytk .fbody{flex:1;min-width:0}
 .ytk .ftitle{font-size:12px;font-weight:550;line-height:1.5;word-break:break-all}
 .ytk .fsub{font-size:11px;color:var(--panel-text-3);margin-top:5px}
@@ -28417,10 +28427,6 @@ var zh = {
 function todayServers() {
   return 4;
 }
-function initialOf(name) {
-  const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 1) : "\u8BFE";
-}
 var yuketangPanel = {
   mount: async (ctx) => {
     const state = {
@@ -28471,9 +28477,9 @@ var yuketangPanel = {
       if (text2 != null) node.textContent = text2;
       return node;
     }
-    function serverIcon(server, cls = "sicon") {
-      const node = el2("span", cls, initialOf(server.name));
-      node.style.background = `linear-gradient(135deg,${server.color},${server.color}AA)`;
+    function serverIcon(server, cls = "scdot") {
+      const node = el2("span", cls);
+      node.style.background = server.color;
       return node;
     }
     function renderHome() {
@@ -28482,10 +28488,9 @@ var yuketangPanel = {
       const logged = overview.servers.filter((server) => server.logged);
       if (!logged.length) {
         const hero = el2("div", "hero");
-        const icon = el2("div", "hero-icon", "\u96E8");
         const body = el2("div");
         body.append(el2("h1", "", zh.loginTitle), el2("p", "", zh.loginDesc));
-        hero.append(icon, body);
+        hero.append(body);
         container.append(hero, el2("div", "kicker", zh.pickServer));
         const grid = el2("div", "login-grid");
         for (const server of overview.servers) {
@@ -28543,7 +28548,7 @@ var yuketangPanel = {
       const info = el2("span", "sinfo");
       info.append(el2("span", "sname", server.name), el2("span", "sdesc", server.host));
       if (server.generic) info.append(el2("span", "warn-inline", zh.genericWarn));
-      button.append(serverIcon(server, wide ? "sicon" : "sicon"), info, el2("span", "ms-add", zh.add));
+      button.append(serverIcon(server), info, el2("span", "ms-add", zh.add));
       return button;
     }
     function renderWaiting() {
@@ -28638,9 +28643,6 @@ var yuketangPanel = {
       const grid = el2("div", "feeds");
       for (const row of rows) {
         const item = el2("article", "feed");
-        const icon = el2("span", "ficon", row.tag.slice(0, 1));
-        icon.style.background = `${row.color}22`;
-        icon.style.color = row.color;
         const body2 = el2("div", "fbody");
         body2.append(el2("div", "ftitle", row.title));
         if (row.sub) body2.append(el2("div", "fsub", row.sub));
@@ -28648,7 +28650,7 @@ var yuketangPanel = {
         const tag = el2("span", "ftag", row.tag);
         tag.style.background = `${row.color}22`;
         tag.style.color = row.color;
-        item.append(icon, body2, tag);
+        item.append(body2, tag);
         grid.append(item);
       }
       container.append(grid);
@@ -28923,9 +28925,6 @@ var chaoxingPanel = {
       const grid = el2("div", "feeds");
       for (const row of detailRows) {
         const item = el2("article", "feed");
-        const icon = el2("span", "ficon", row.tag.slice(0, 1));
-        icon.style.background = `${row.color}22`;
-        icon.style.color = row.color;
         const body2 = el2("div", "fbody");
         body2.append(el2("div", "ftitle", row.title));
         if (row.sub) body2.append(el2("div", "fsub", row.sub));
@@ -28933,7 +28932,7 @@ var chaoxingPanel = {
         const tag = el2("span", "ftag", row.tag);
         tag.style.background = `${row.color}22`;
         tag.style.color = row.color;
-        item.append(icon, body2, tag);
+        item.append(body2, tag);
         grid.append(item);
       }
       container.append(grid);

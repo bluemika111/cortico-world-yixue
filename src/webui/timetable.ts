@@ -86,7 +86,9 @@ const text = {
   pasteTitle: '或者直接粘贴',
   pasteHint: '从 Excel 里框选复制粘贴过来也行（Tab 分隔）；已经是 CSV 文本也可以直接贴。',
   pastePlaceholder: '课程名称,星期,开始节数,结束节数,老师,地点,周数',
-  templateHint: '没有导出文件也能手填：下载模板，按行填好再用上面的「挑选文件」导进来。',
+  templateHint: '没有导出文件也能手填：下载模板，按行填好再用上面的「选择文件」导进来。',
+  pickFile: '选择课表文件…',
+  noFile: '支持 .xls / .xlsx / .csv / .ics',
   downloadTemplate: '下载 CSV 模板',
   exportCsv: '导出当前课表（CSV）',
   csvNote: '都带 BOM，Excel 双击就能开；导出的文件含学期开始日与节次表，能原样导回来。',
@@ -169,9 +171,12 @@ const CSS = `
 .tbl textarea { min-height:150px; font-family:ui-monospace,Consolas,monospace; resize:vertical; }
 .tbl .field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
 .tbl .field label { font-size:12px; color:var(--muted); }
-.tbl .file-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+.tbl .file-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+.tbl .hidden-file { display:none; }
 .tbl .file-actions button { background:var(--soft); border-color:var(--edge-2); color:var(--fg); font-weight:500; }
 .tbl .file-actions button:hover { border-color:var(--accent,#00a870); color:var(--accent,#00a870); }
+.tbl .file-actions button.primary { background:var(--accent,#00a870); border-color:var(--accent,#00a870); color:var(--on-accent,#fff); }
+.tbl .file-actions button.primary:hover { filter:brightness(1.06); color:var(--on-accent,#fff); }
 .tbl .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .tbl .warn { border-left:3px solid var(--warn,#96743b); background:color-mix(in srgb,var(--warn,#96743b) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; color:var(--fg); white-space:pre-wrap; }
 .tbl .ok { border-left:3px solid var(--ok,#19815e); background:color-mix(in srgb,var(--ok,#19815e) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; }
@@ -457,15 +462,24 @@ const timetablePanel: WebUiPanel = {
       const input = doc.createElement('input') as HTMLInputElement;
       input.type = 'file';
       input.accept = '.xls,.xlsx,.csv,.tsv,.txt,.ics';
+      input.className = 'hidden-file';
+      const picked = el(doc, 'span', 'sub', text.noFile);
       input.addEventListener(
         'change',
         () => {
           const file = input.files?.[0];
-          if (file) void readFile(file);
+          if (!file) return;
+          picked.textContent = file.name;
+          void readFile(file);
         },
         { signal: ctx.signal },
       );
-      fileField.append(input);
+      const pickRow = el(doc, 'div', 'file-actions');
+      pickRow.append(
+        button(text.pickFile, () => input.click(), 'primary'),
+        picked,
+      );
+      fileField.append(input, pickRow);
       fileField.append(el(doc, 'div', 'sub', text.templateHint));
       const csvRow = el(doc, 'div', 'file-actions');
       csvRow.append(

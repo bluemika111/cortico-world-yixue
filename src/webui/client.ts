@@ -96,8 +96,6 @@ background:var(--panel-bg);border-radius:14px;padding:26px 24px 40px;min-height:
 border-radius:18px;padding:26px 28px;display:flex;align-items:center;gap:18px;position:relative;overflow:hidden;margin-bottom:26px}
 .ytk .hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;
 background:radial-gradient(circle,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%)}
-.ytk .hero-icon{width:54px;height:54px;border-radius:15px;flex:none;display:grid;place-items:center;
-background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);font-size:24px}
 .ytk .hero h1{font-size:21px;font-weight:650;margin:0}
 .ytk .hero p{font-size:12px;color:var(--panel-text-2);margin:8px 0 0;line-height:1.7}
 .ytk .kicker{display:flex;align-items:center;gap:12px;margin:30px 0 14px;font-size:12px;color:var(--panel-text-3);letter-spacing:1px;font-weight:600}
@@ -106,7 +104,7 @@ background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 4
 .ytk .server{display:flex;align-items:center;gap:14px;text-align:left;background:var(--panel-surface);
 border:1px solid var(--panel-edge);border-radius:14px;padding:18px 20px;color:var(--panel-text);transition:.2s var(--ease)}
 .ytk .server:hover{transform:translateY(-3px);border-color:var(--sc);background:var(--panel-surface-2)}
-.ytk .sicon{width:42px;height:42px;border-radius:11px;flex:none;display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}
+.ytk .scdot{width:10px;height:10px;border-radius:50%;flex:none}
 .ytk .sinfo{flex:1;min-width:0;text-align:left}
 .ytk .sname{font-size:15px;font-weight:600;display:block}
 .ytk .sdesc{font-size:11px;color:var(--panel-text-3);margin-top:4px;display:block}
@@ -145,7 +143,6 @@ border:1px solid var(--panel-edge);border-radius:14px;padding:18px 20px;color:va
 .ytk .more-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .ytk .more-server{display:flex;align-items:center;gap:12px;background:var(--panel-surface);border:1px solid var(--panel-edge);border-radius:11px;padding:12px 14px;color:var(--panel-text);text-align:left}
 .ytk .more-server:hover{border-color:var(--sc)}
-.ytk .more-server .sicon{width:34px;height:34px;font-size:13px}
 .ytk .more-server .ms-name{font-size:12px;font-weight:600;flex:1}
 .ytk .ms-add{font-size:11px;color:var(--accent);font-weight:600}
 .ytk .back{display:inline-flex;align-items:center;gap:7px;background:var(--panel-surface);border:1px solid var(--panel-edge);border-radius:9px;color:var(--panel-text-2);padding:9px 14px;font-size:12px;margin-bottom:18px}
@@ -161,7 +158,6 @@ border:1px solid var(--panel-edge);border-radius:14px;padding:18px 20px;color:va
 .ytk .feeds{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .ytk .feed{display:flex;gap:12px;background:var(--panel-surface);border:1px solid var(--panel-edge);border-radius:12px;padding:14px 16px}
 .ytk .feed:hover{border-color:var(--panel-edge-strong)}
-.ytk .ficon{width:34px;height:34px;border-radius:9px;flex:none;display:grid;place-items:center;font-size:14px;font-weight:700}
 .ytk .fbody{flex:1;min-width:0}
 .ytk .ftitle{font-size:12px;font-weight:550;line-height:1.5;word-break:break-all}
 .ytk .fsub{font-size:11px;color:var(--panel-text-3);margin-top:5px}
@@ -321,9 +317,10 @@ const yuketangPanel: WebUiPanel = {
       return node;
     }
 
-    function serverIcon(server: OverviewServer, cls = 'sicon'): HTMLElement {
-      const node = el('span', cls, initialOf(server.name));
-      node.style.background = `linear-gradient(135deg,${server.color},${server.color}AA)`;
+    /** 服务器只用一个小色点区分，不再用一个字的方块。 */
+    function serverIcon(server: OverviewServer, cls = 'scdot'): HTMLElement {
+      const node = el('span', cls);
+      node.style.background = server.color;
       return node;
     }
 
@@ -334,10 +331,9 @@ const yuketangPanel: WebUiPanel = {
 
       if (!logged.length) {
         const hero = el('div', 'hero');
-        const icon = el('div', 'hero-icon', '雨');
         const body = el('div');
         body.append(el('h1', '', zh.loginTitle), el('p', '', zh.loginDesc));
-        hero.append(icon, body);
+        hero.append(body);
         container.append(hero, el('div', 'kicker', zh.pickServer));
 
         const grid = el('div', 'login-grid');
@@ -402,7 +398,7 @@ const yuketangPanel: WebUiPanel = {
       const info = el('span', 'sinfo');
       info.append(el('span', 'sname', server.name), el('span', 'sdesc', server.host));
       if (server.generic) info.append(el('span', 'warn-inline', zh.genericWarn));
-      button.append(serverIcon(server, wide ? 'sicon' : 'sicon'), info, el('span', 'ms-add', zh.add));
+      button.append(serverIcon(server), info, el('span', 'ms-add', zh.add));
       return button;
     }
 
@@ -507,9 +503,6 @@ const yuketangPanel: WebUiPanel = {
       const grid = el('div', 'feeds');
       for (const row of rows) {
         const item = el('article', 'feed');
-        const icon = el('span', 'ficon', row.tag.slice(0, 1));
-        icon.style.background = `${row.color}22`;
-        icon.style.color = row.color;
         const body = el('div', 'fbody');
         body.append(el('div', 'ftitle', row.title));
         if (row.sub) body.append(el('div', 'fsub', row.sub));
@@ -517,7 +510,7 @@ const yuketangPanel: WebUiPanel = {
         const tag = el('span', 'ftag', row.tag);
         tag.style.background = `${row.color}22`;
         tag.style.color = row.color;
-        item.append(icon, body, tag);
+        item.append(body, tag);
         grid.append(item);
       }
       container.append(grid);
@@ -846,9 +839,6 @@ const chaoxingPanel: WebUiPanel = {
       const grid = el('div', 'feeds');
       for (const row of detailRows) {
         const item = el('article', 'feed');
-        const icon = el('span', 'ficon', row.tag.slice(0, 1));
-        icon.style.background = `${row.color}22`;
-        icon.style.color = row.color;
         const body = el('div', 'fbody');
         body.append(el('div', 'ftitle', row.title));
         if (row.sub) body.append(el('div', 'fsub', row.sub));
@@ -856,7 +846,7 @@ const chaoxingPanel: WebUiPanel = {
         const tag = el('span', 'ftag', row.tag);
         tag.style.background = `${row.color}22`;
         tag.style.color = row.color;
-        item.append(icon, body, tag);
+        item.append(body, tag);
         grid.append(item);
       }
       container.append(grid);
