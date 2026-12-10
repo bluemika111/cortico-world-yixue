@@ -129,8 +129,8 @@ function fmt(template: string, values: Record<string, string | number>): string 
 /* 颜色全部取自宿主主题变量，明暗跟随 Coopanion 设置。 */
 const CSS = `
 .tbl { --fg:var(--ink,#1b1a1e); --muted:var(--ink-dim,#8b8b8f); --line:var(--line,#e3e4e3); --card:var(--sheet,#fbfbfb);
-  --soft:var(--sheet-2,#f2f3f2); --edge-2:var(--line-2,#d0d2d0); color:var(--fg); background:var(--paper,#f4f5f4); border-radius:14px; padding:20px 22px 32px; }
-.tbl .wrap { display:flex; flex-direction:column; gap:14px; padding:4px 2px 24px; }
+  --soft:var(--sheet-2,#f2f3f2); --edge-2:var(--line-2,#d0d2d0); color:var(--fg); }
+.tbl .wrap { display:flex; flex-direction:column; gap:14px; padding:8px 20px 32px; }
 .tbl .bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .tbl .bar h1 { font-size:18px; margin:0; font-weight:650; }
 .tbl .bar .spacer { flex:1; }

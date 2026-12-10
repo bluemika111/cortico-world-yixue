@@ -87,11 +87,10 @@ const CSS = `
 --panel-edge-strong:var(--line-strong,#aeb0ae);--panel-text:var(--ink,#1b1a1e);--panel-text-2:var(--ink-soft,#5c5c60);
 --panel-text-3:var(--ink-dim,#8b8b8f);--accent-soft:color-mix(in srgb,var(--accent,#00a870) 14%,transparent);
 --good:var(--ok,#19815e);--warn:var(--warn,#96743b);--danger:var(--danger,#b45950);--ease:cubic-bezier(.2,.8,.2,1);
-color:var(--panel-text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-background:var(--panel-bg);border-radius:14px;padding:26px 24px 40px;min-height:420px}
+color:var(--panel-text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 .ytk *{box-sizing:border-box}
 .ytk button{font-family:inherit;cursor:pointer}
-.ytk .wrap{max-width:1080px;margin:0 auto}
+.ytk .wrap{max-width:1080px;margin:0 auto;padding:8px 20px 32px;min-height:400px}
 .ytk .hero{background:linear-gradient(135deg,var(--panel-surface-2),var(--panel-surface));border:1px solid var(--panel-edge-2);
 border-radius:18px;padding:26px 28px;display:flex;align-items:center;gap:18px;position:relative;overflow:hidden;margin-bottom:26px}
 .ytk .hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;

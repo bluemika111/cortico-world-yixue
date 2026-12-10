@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-yixue",
-  "version": "0.7.6",
+  "version": "0.7.7",
   "type": "module",
   "description": "Cortico World: watch Rain Classroom and Chaoxing courses and hand Coo homework and exam deadlines before they pass, plus an imported class timetable",
   "license": "MIT",
