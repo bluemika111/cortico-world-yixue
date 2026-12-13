@@ -785,11 +785,15 @@ export class YixueWorld implements World {
       return `第 ${week} 周（共 ${items.length} 节）：\n${lines.join('\n')}`;
     }
 
-    const targetDate = when === 'tomorrow' ? formatToday(now + 86_400_000) : formatToday(now);
+    // 周日问「明天」就是下一周的周一了，所以要按目标日期自己算周次，不能沿用今天那周。
+    const targetMs = when === 'tomorrow' ? now + 86_400_000 : now;
+    const targetDate = formatToday(targetMs);
     const label = when === 'tomorrow' ? '明天' : '今天';
-    const items = occurrencesInWeek(timetable, currentWeek).filter((item) => item.date === targetDate);
-    if (!items.length) return `${label}（${targetDate}）按课表没有课。`;
-    return `${label}（${targetDate}）有 ${items.length} 节：\n${items.map(describe).join('\n')}`;
+    const targetWeek = weekOf(targetMs, timetable.termStartDate);
+    if (targetWeek == null) return `${label}（${targetDate}）算不出是第几周，先检查课表的学期开始日。`;
+    const items = occurrencesInWeek(timetable, targetWeek).filter((item) => item.date === targetDate);
+    if (!items.length) return `${label}（${targetDate}，第 ${targetWeek} 周）按课表没有课。`;
+    return `${label}（${targetDate}，第 ${targetWeek} 周）有 ${items.length} 节：\n${items.map(describe).join('\n')}`;
   }
 
   // ── 学习通面板 ───────────────────────────────────────────────────────

@@ -391,11 +391,21 @@ describe('YixueWorld', () => {
               endPeriod: 2,
               weeks: { weeks: [1], structure: 'all', text: '1' },
             },
+            {
+              // 下周一（第 2 周）：用来验证「周日问明天」要按目标日期的周次算。
+              id: 'e2',
+              course: '示例物理',
+              room: '教学楼C103',
+              day: 1,
+              startPeriod: 1,
+              endPeriod: 2,
+              weeks: { weeks: [2], structure: 'all', text: '2' },
+            },
           ],
         },
       ])) as { ok: boolean; overview: { timetable: { entries: unknown[] }; today: unknown[] } };
       expect(imported.ok).toBe(true);
-      expect(imported.overview.timetable.entries).toHaveLength(1);
+      expect(imported.overview.timetable.entries).toHaveLength(2);
       expect(imported.overview.today).toHaveLength(1);
 
       const tool = world.tools().find((entry) => entry.name === 'yixue_timetable');
@@ -405,8 +415,13 @@ describe('YixueWorld', () => {
       expect(today).toContain('教学楼B102');
       const week = await tool.handler({ when: 'week' }, {} as never);
       expect(week).toContain('第 1 周');
-      const empty = await tool.handler({ when: 'tomorrow' }, {} as never);
-      expect(empty).toContain('没有课');
+      // 明天 = 12-07 周一，落在第 2 周；不能因为今天是第 1 周就说没课。
+      const tomorrow = await tool.handler({ when: 'tomorrow' }, {} as never);
+      expect(tomorrow).toContain('示例物理');
+      expect(tomorrow).toContain('第 2 周');
+      // 再往后一天（12-08 周二）确实没课。
+      const emptyWorld = await tool.handler({ when: 'week', week: 5 }, {} as never);
+      expect(emptyWorld).toContain('没有课');
     } finally {
       await world.stop();
       rmSync(dataDir, { recursive: true, force: true });
