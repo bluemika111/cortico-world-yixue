@@ -30,6 +30,8 @@ import {
   groupByStage,
   hasEarlyClass,
   occurrencesInWeek,
+  occurrencesOnDate,
+  parseDate,
   upcoming,
   weekOf,
   weekStartDate,
@@ -743,9 +745,81 @@ export class YixueWorld implements World {
         return this.timetableOverview();
       case 'settings':
         return this.updateTimetableSettings(args[0]);
+      case 'adjust':
+        return this.adjustTimetable(args[0]);
+      case 'undoAdjust':
+        return this.undoAdjust(String(args[0] ?? ''));
+      case 'day':
+        return this.timetableDay(String(args[0] ?? ''));
       default:
         throw new Error(`未知方法：${method}`);
     }
+  }
+
+  /** 临时调整：停课 / 改时间地点 / 临时加课。只影响指定那一天。 */
+  private adjustTimetable(raw: unknown): { ok: boolean; error?: string; overview?: unknown; day?: unknown } {
+    const timetable = this.timetable.get();
+    if (!timetable) return { ok: false, error: '还没有课表。' };
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const date = typeof input.date === 'string' ? input.date : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '日期不对。' };
+    const kind = input.kind;
+    if (kind !== 'cancel' && kind !== 'override' && kind !== 'add') return { ok: false, error: '未知的调整类型。' };
+
+    const exception: TimetableException = {
+      id: `x${this.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+      date,
+      kind,
+      ...(typeof input.entryId === 'string' && input.entryId ? { entryId: input.entryId } : {}),
+      ...(typeof input.course === 'string' && input.course.trim() ? { course: input.course.trim() } : {}),
+      ...(typeof input.room === 'string' && input.room.trim() ? { room: input.room.trim() } : {}),
+      ...(typeof input.teacher === 'string' && input.teacher.trim() ? { teacher: input.teacher.trim() } : {}),
+      ...(clockOf(input.start) ? { start: clockOf(input.start) as string } : {}),
+      ...(clockOf(input.end) ? { end: clockOf(input.end) as string } : {}),
+      ...(typeof input.note === 'string' && input.note.trim() ? { note: input.note.trim() } : {}),
+    };
+    if ((kind === 'cancel' || kind === 'override') && !exception.entryId) {
+      return { ok: false, error: '没指定要调整哪节课。' };
+    }
+    if (kind === 'add' && !exception.course) return { ok: false, error: '临时加的课要有课程名。' };
+    if (kind === 'override' && !exception.start && !exception.end && !exception.room) {
+      return { ok: false, error: '改时间地点至少填一样。' };
+    }
+
+    const next: Timetable = {
+      ...timetable,
+      exceptions: [...(timetable.exceptions ?? []), exception],
+    };
+    this.timetable.save(next);
+    return { ok: true, overview: this.timetableOverview(), day: this.timetableDay(date) };
+  }
+
+  private undoAdjust(id: string): { ok: boolean; error?: string; overview?: unknown } {
+    const timetable = this.timetable.get();
+    if (!timetable) return { ok: false, error: '还没有课表。' };
+    const exceptions = (timetable.exceptions ?? []).filter((entry) => entry.id !== id);
+    this.timetable.save({ ...timetable, exceptions });
+    return { ok: true, overview: this.timetableOverview() };
+  }
+
+  /** 某一天的课（已套用临时调整）+ 那天挂着哪些调整。 */
+  private timetableDay(date: string): {
+    date: string;
+    items: Array<{ id: string; course: string; start: string; end: string; room?: string; teacher?: string }>;
+    exceptions: TimetableException[];
+  } {
+    const timetable = this.timetable.get();
+    if (!timetable || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { date, items: [], exceptions: [] };
+    const dateMs = parseDate(date) ?? this.now();
+    const items = occurrencesOnDate(timetable, dateMs, this.now()).map((item) => ({
+      id: item.entry.id,
+      course: item.entry.course,
+      start: item.start,
+      end: item.end,
+      ...(item.entry.room ? { room: item.entry.room } : {}),
+      ...(item.entry.teacher ? { teacher: item.entry.teacher } : {}),
+    }));
+    return { date, items, exceptions: (timetable.exceptions ?? []).filter((entry) => entry.date === date) };
   }
 
   /** 面板打开时拿的那一份：整张表 + 本周 + 接下来几节课。 */

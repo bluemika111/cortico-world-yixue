@@ -27711,6 +27711,20 @@ var text = {
   reimport: "\u91CD\u65B0\u5BFC\u5165",
   clear: "\u6E05\u9664\u8BFE\u8868",
   settings: "\u8BFE\u8868\u8BBE\u7F6E",
+  adjust: "\u4E34\u65F6\u8C03\u6574",
+  adjustHint: "\u53EA\u5F71\u54CD\u9009\u4E2D\u7684\u90A3\u4E00\u5929\uFF1A\u505C\u8BFE\u3001\u6539\u65F6\u95F4\u5730\u70B9\uFF0C\u6216\u8005\u4E34\u65F6\u52A0\u4E00\u8282\u8BFE\u3002",
+  cancelClass: "\u505C\u8BFE",
+  editClass: "\u6539\u65F6\u95F4",
+  addClass: "\u52A0\u4E00\u8282\u8BFE",
+  undo: "\u64A4\u9500",
+  date: "\u65E5\u671F",
+  courseName: "\u8BFE\u7A0B\u540D",
+  startTime: "\u5F00\u59CB",
+  endTime: "\u7ED3\u675F",
+  room: "\u5730\u70B9",
+  noClassThatDay: "\u8FD9\u5929\u6CA1\u6709\u8BFE\u3002",
+  adjustDone: "\u5DF2\u66F4\u65B0\u8FD9\u4E00\u5929\u7684\u8BFE\u8868",
+  noAdjust: "\u8FD9\u5929\u8FD8\u6CA1\u6709\u4E34\u65F6\u8C03\u6574\u3002",
   back: "\u8FD4\u56DE\u8BFE\u8868",
   week: "\u7B2C {n} \u5468",
   total: "\u5171 {n} \u5468",
@@ -27806,6 +27820,11 @@ var CSS = `
 .tbl .file-actions button:hover { border-color:var(--accent,#00a870); color:var(--accent,#00a870); }
 .tbl .file-actions button.primary { background:var(--accent,#00a870); border-color:var(--accent,#00a870); color:var(--on-accent,#fff); }
 .tbl .file-actions button.primary:hover { filter:brightness(1.06); color:var(--on-accent,#fff); }
+.tbl .adjust-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--line); }
+.tbl .adjust-row:first-of-type { border-top:0; }
+.tbl .adjust-row .grow { flex:1; min-width:180px; font-size:13px; }
+.tbl .adjust-row input { width:auto; min-width:104px; }
+.tbl .adjust-row input[type=text] { min-width:150px; }
 .tbl .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .tbl .warn { border-left:3px solid var(--warn,#96743b); background:color-mix(in srgb,var(--warn,#96743b) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; color:var(--fg); white-space:pre-wrap; }
 .tbl .ok { border-left:3px solid var(--ok,#19815e); background:color-mix(in srgb,var(--ok,#19815e) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; }
@@ -27826,6 +27845,8 @@ var timetablePanel = {
     let loading = true;
     let error = "";
     let view = "week";
+    let adjustDate = "";
+    let dayData = null;
     let shownWeek = null;
     let pending = null;
     let importing = false;
@@ -27859,6 +27880,7 @@ var timetablePanel = {
         return;
       }
       if (view === "import") wrap.append(renderImport());
+      else if (view === "adjust") wrap.append(renderAdjust());
       else if (view === "settings") wrap.append(renderSettings());
       else if (overview?.timetable) wrap.append(renderWeek());
       else wrap.append(renderEmpty());
@@ -27914,10 +27936,15 @@ var timetablePanel = {
           pending = null;
           render();
         }),
+        button(text.adjust, () => {
+          view = "adjust";
+          adjustDate = overview.todayDate;
+          void loadDay(adjustDate);
+        }),
         button(text.settings, () => {
           view = "settings";
           render();
-        }, "ghost")
+        })
       );
       container.append(bar, renderNext());
       const mondayMs = mondayOf2(timetable.termStartDate, week);
@@ -28164,6 +28191,133 @@ ${pending.warnings.slice(0, 6).join("\n")}`));
         container.append(box);
       }
       return container;
+    }
+    function renderAdjust() {
+      const container = el(doc, "div");
+      const bar = el(doc, "div", "bar");
+      bar.append(
+        el(doc, "h1", "", text.adjust),
+        el(doc, "div", "spacer"),
+        button(text.back, () => {
+          view = "week";
+          render();
+        }, "ghost")
+      );
+      container.append(bar, el(doc, "div", "sub", text.adjustHint));
+      const dateCard = el(doc, "div", "card");
+      const dateField = el(doc, "div", "field");
+      dateField.append(el(doc, "label", "", text.date));
+      const dateInput = doc.createElement("input");
+      dateInput.type = "date";
+      dateInput.value = adjustDate;
+      dateInput.addEventListener("change", () => {
+        if (!dateInput.value) return;
+        adjustDate = dateInput.value;
+        void loadDay(adjustDate);
+      }, { signal: ctx.signal });
+      dateField.append(dateInput);
+      dateCard.append(dateField);
+      const items = dayData?.items ?? [];
+      if (!items.length) dateCard.append(el(doc, "div", "sub", text.noClassThatDay));
+      for (const item of items) {
+        const row = el(doc, "div", "adjust-row");
+        const info = el(doc, "span", "grow", `${item.start}-${item.end} ${item.course}${item.room ? ` \xB7 ${item.room}` : ""}`);
+        const start = doc.createElement("input");
+        start.type = "time";
+        start.value = item.start;
+        const end = doc.createElement("input");
+        end.type = "time";
+        end.value = item.end;
+        row.append(
+          info,
+          start,
+          end,
+          button(text.editClass, () => {
+            void submitAdjust({ kind: "override", entryId: item.id, start: start.value, end: end.value });
+          }),
+          button(text.cancelClass, () => {
+            void submitAdjust({ kind: "cancel", entryId: item.id });
+          })
+        );
+        dateCard.append(row);
+      }
+      container.append(dateCard);
+      const addCard = el(doc, "div", "card");
+      const addRow = el(doc, "div", "adjust-row");
+      const courseInput = doc.createElement("input");
+      courseInput.type = "text";
+      courseInput.placeholder = text.courseName;
+      const startInput = doc.createElement("input");
+      startInput.type = "time";
+      startInput.value = "14:00";
+      const endInput = doc.createElement("input");
+      endInput.type = "time";
+      endInput.value = "15:40";
+      const roomInput = doc.createElement("input");
+      roomInput.type = "text";
+      roomInput.placeholder = text.room;
+      addRow.append(
+        courseInput,
+        startInput,
+        endInput,
+        roomInput,
+        button(text.addClass, () => {
+          void submitAdjust({
+            kind: "add",
+            course: courseInput.value,
+            start: startInput.value,
+            end: endInput.value,
+            room: roomInput.value
+          });
+        }, "primary")
+      );
+      addCard.append(addRow);
+      container.append(addCard);
+      const listed = dayData?.exceptions ?? [];
+      const card = el(doc, "div", "card");
+      card.append(el(doc, "div", "sub", listed.length ? "\u8FD9\u5929\u7684\u8C03\u6574" : text.noAdjust));
+      for (const exception of listed) {
+        const row = el(doc, "div", "adjust-row");
+        const label = exception.kind === "cancel" ? "\u505C\u8BFE" : exception.kind === "add" ? `\u52A0\u8BFE ${exception.course ?? ""} ${exception.start ?? ""}` : `\u6539\u65F6\u95F4 ${exception.start ?? ""}-${exception.end ?? ""}`;
+        row.append(el(doc, "span", "grow", label), button(text.undo, () => void undoAdjust(exception.id)));
+        card.append(row);
+      }
+      container.append(card);
+      return container;
+    }
+    async function loadDay(date) {
+      try {
+        dayData = await ctx.invoke("day", [date]);
+      } catch {
+        dayData = { date, items: [], exceptions: [] };
+      }
+      render();
+    }
+    async function submitAdjust(payload) {
+      try {
+        const result = await ctx.invoke("adjust", [
+          { date: adjustDate, ...payload }
+        ]);
+        if (!result.ok) {
+          say(result.error ?? text.parseFailed);
+          return;
+        }
+        if (result.overview) overview = result.overview;
+        dayData = result.day ?? dayData;
+        say(text.adjustDone);
+        render();
+      } catch (err) {
+        say(err instanceof Error ? err.message : String(err));
+      }
+    }
+    async function undoAdjust(id) {
+      try {
+        const result = await ctx.invoke("undoAdjust", [id]);
+        if (result.overview) overview = result.overview;
+        await loadDay(adjustDate);
+      } catch (err) {
+        say(err instanceof Error ? err.message : String(err));
+      }
     }
     function renderSettings() {
       const timetable = overview.timetable;

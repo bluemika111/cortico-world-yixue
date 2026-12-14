@@ -78,6 +78,20 @@ const text = {
   reimport: '重新导入',
   clear: '清除课表',
   settings: '课表设置',
+  adjust: '临时调整',
+  adjustHint: '只影响选中的那一天：停课、改时间地点，或者临时加一节课。',
+  cancelClass: '停课',
+  editClass: '改时间',
+  addClass: '加一节课',
+  undo: '撤销',
+  date: '日期',
+  courseName: '课程名',
+  startTime: '开始',
+  endTime: '结束',
+  room: '地点',
+  noClassThatDay: '这天没有课。',
+  adjustDone: '已更新这一天的课表',
+  noAdjust: '这天还没有临时调整。',
   back: '返回课表',
   week: '第 {n} 周',
   total: '共 {n} 周',
@@ -177,6 +191,11 @@ const CSS = `
 .tbl .file-actions button:hover { border-color:var(--accent,#00a870); color:var(--accent,#00a870); }
 .tbl .file-actions button.primary { background:var(--accent,#00a870); border-color:var(--accent,#00a870); color:var(--on-accent,#fff); }
 .tbl .file-actions button.primary:hover { filter:brightness(1.06); color:var(--on-accent,#fff); }
+.tbl .adjust-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--line); }
+.tbl .adjust-row:first-of-type { border-top:0; }
+.tbl .adjust-row .grow { flex:1; min-width:180px; font-size:13px; }
+.tbl .adjust-row input { width:auto; min-width:104px; }
+.tbl .adjust-row input[type=text] { min-width:150px; }
 .tbl .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 .tbl .warn { border-left:3px solid var(--warn,#96743b); background:color-mix(in srgb,var(--warn,#96743b) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; color:var(--fg); white-space:pre-wrap; }
 .tbl .ok { border-left:3px solid var(--ok,#19815e); background:color-mix(in srgb,var(--ok,#19815e) 12%,transparent); padding:8px 10px; font-size:12px; border-radius:6px; }
@@ -198,7 +217,9 @@ const timetablePanel: WebUiPanel = {
     let overview: OverviewData | null = null;
     let loading = true;
     let error = '';
-    let view: 'week' | 'import' | 'settings' = 'week';
+    let view: 'week' | 'import' | 'settings' | 'adjust' = 'week';
+    let adjustDate = '';
+    let dayData: { date: string; items: Array<{ id: string; course: string; start: string; end: string; room?: string; teacher?: string }>; exceptions: Array<{ id: string; kind: string; course?: string; start?: string; end?: string; room?: string }> } | null = null;
     let shownWeek: number | null = null;
     let pending: { result: TimetableDraft | null; format: string; warnings: string[]; error: string } | null = null;
     let importing = false;
@@ -235,6 +256,7 @@ const timetablePanel: WebUiPanel = {
         return;
       }
       if (view === 'import') wrap.append(renderImport());
+      else if (view === 'adjust') wrap.append(renderAdjust());
       else if (view === 'settings') wrap.append(renderSettings());
       else if (overview?.timetable) wrap.append(renderWeek());
       else wrap.append(renderEmpty());
@@ -294,10 +316,15 @@ const timetablePanel: WebUiPanel = {
           pending = null;
           render();
         }),
+        button(text.adjust, () => {
+          view = 'adjust';
+          adjustDate = overview!.todayDate;
+          void loadDay(adjustDate);
+        }),
         button(text.settings, () => {
           view = 'settings';
           render();
-        }, 'ghost'),
+        }),
       );
       container.append(bar, renderNext());
 
@@ -570,6 +597,146 @@ const timetablePanel: WebUiPanel = {
       return container;
     }
 
+    /** 某一天的临时调整：列当天的课，可停课/改时间；下面能临时加课。 */
+    function renderAdjust(): HTMLElement {
+      const container = el(doc, 'div');
+      const bar = el(doc, 'div', 'bar');
+      bar.append(
+        el(doc, 'h1', '', text.adjust),
+        el(doc, 'div', 'spacer'),
+        button(text.back, () => {
+          view = 'week';
+          render();
+        }, 'ghost'),
+      );
+      container.append(bar, el(doc, 'div', 'sub', text.adjustHint));
+
+      const dateCard = el(doc, 'div', 'card');
+      const dateField = el(doc, 'div', 'field');
+      dateField.append(el(doc, 'label', '', text.date));
+      const dateInput = doc.createElement('input') as HTMLInputElement;
+      dateInput.type = 'date';
+      dateInput.value = adjustDate;
+      dateInput.addEventListener('change', () => {
+        if (!dateInput.value) return;
+        adjustDate = dateInput.value;
+        void loadDay(adjustDate);
+      }, { signal: ctx.signal });
+      dateField.append(dateInput);
+      dateCard.append(dateField);
+
+      const items = dayData?.items ?? [];
+      if (!items.length) dateCard.append(el(doc, 'div', 'sub', text.noClassThatDay));
+      for (const item of items) {
+        const row = el(doc, 'div', 'adjust-row');
+        const info = el(doc, 'span', 'grow', `${item.start}-${item.end} ${item.course}${item.room ? ` · ${item.room}` : ''}`);
+        const start = doc.createElement('input') as HTMLInputElement;
+        start.type = 'time';
+        start.value = item.start;
+        const end = doc.createElement('input') as HTMLInputElement;
+        end.type = 'time';
+        end.value = item.end;
+        row.append(
+          info,
+          start,
+          end,
+          button(text.editClass, () => {
+            void submitAdjust({ kind: 'override', entryId: item.id, start: start.value, end: end.value });
+          }),
+          button(text.cancelClass, () => {
+            void submitAdjust({ kind: 'cancel', entryId: item.id });
+          }),
+        );
+        dateCard.append(row);
+      }
+      container.append(dateCard);
+
+      const addCard = el(doc, 'div', 'card');
+      const addRow = el(doc, 'div', 'adjust-row');
+      const courseInput = doc.createElement('input') as HTMLInputElement;
+      courseInput.type = 'text';
+      courseInput.placeholder = text.courseName;
+      const startInput = doc.createElement('input') as HTMLInputElement;
+      startInput.type = 'time';
+      startInput.value = '14:00';
+      const endInput = doc.createElement('input') as HTMLInputElement;
+      endInput.type = 'time';
+      endInput.value = '15:40';
+      const roomInput = doc.createElement('input') as HTMLInputElement;
+      roomInput.type = 'text';
+      roomInput.placeholder = text.room;
+      addRow.append(
+        courseInput,
+        startInput,
+        endInput,
+        roomInput,
+        button(text.addClass, () => {
+          void submitAdjust({
+            kind: 'add',
+            course: courseInput.value,
+            start: startInput.value,
+            end: endInput.value,
+            room: roomInput.value,
+          });
+        }, 'primary'),
+      );
+      addCard.append(addRow);
+      container.append(addCard);
+
+      const listed = dayData?.exceptions ?? [];
+      const card = el(doc, 'div', 'card');
+      card.append(el(doc, 'div', 'sub', listed.length ? '这天的调整' : text.noAdjust));
+      for (const exception of listed) {
+        const row = el(doc, 'div', 'adjust-row');
+        const label =
+          exception.kind === 'cancel'
+            ? '停课'
+            : exception.kind === 'add'
+              ? `加课 ${exception.course ?? ''} ${exception.start ?? ''}`
+              : `改时间 ${exception.start ?? ''}-${exception.end ?? ''}`;
+        row.append(el(doc, 'span', 'grow', label), button(text.undo, () => void undoAdjust(exception.id)));
+        card.append(row);
+      }
+      container.append(card);
+      return container;
+    }
+
+    async function loadDay(date: string): Promise<void> {
+      try {
+        dayData = await ctx.invoke('day', [date]);
+      } catch {
+        dayData = { date, items: [], exceptions: [] };
+      }
+      render();
+    }
+
+    async function submitAdjust(payload: Record<string, unknown>): Promise<void> {
+      try {
+        const result = await ctx.invoke<{ ok: boolean; error?: string; overview?: OverviewData; day?: typeof dayData }>('adjust', [
+          { date: adjustDate, ...payload },
+        ]);
+        if (!result.ok) {
+          say(result.error ?? text.parseFailed);
+          return;
+        }
+        if (result.overview) overview = result.overview;
+        dayData = result.day ?? dayData;
+        say(text.adjustDone);
+        render();
+      } catch (err) {
+        say(err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    async function undoAdjust(id: string): Promise<void> {
+      try {
+        const result = await ctx.invoke<{ ok: boolean; overview?: OverviewData }>('undoAdjust', [id]);
+        if (result.overview) overview = result.overview;
+        await loadDay(adjustDate);
+      } catch (err) {
+        say(err instanceof Error ? err.message : String(err));
+      }
+    }
     function renderSettings(): HTMLElement {
       const timetable = overview!.timetable as Timetable;
       const container = el(doc, 'div');
