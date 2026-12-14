@@ -70,6 +70,7 @@ const COURSE_CACHE_MS = 60_000;
 export const PANEL_YUKETANG = 'yuketang';
 export const PANEL_CHAOXING = 'chaoxing';
 export const PANEL_TIMETABLE = 'timetable';
+export const PANEL_REMINDERS = 'reminders';
 
 /** 学习通的登录窗口与 Cookie 收集目标。 */
 const CHAOXING_TARGET: LoginTarget = {
@@ -294,6 +295,11 @@ export class YixueWorld implements World {
           id: PANEL_TIMETABLE,
           title: '课表',
           description: '导入课表（教务导出、WakeUp 模板或日历文件），按周看课，上课前提醒。',
+        },
+        {
+          id: PANEL_REMINDERS,
+          title: '提醒设置',
+          description: '集中调作业、上课、阶段与明日播报的提醒开关与时间。',
         },
         {
           id: PANEL_YUKETANG,
@@ -652,6 +658,7 @@ export class YixueWorld implements World {
   // ── 面板数据面 ──────────────────────────────────────────────────────
 
   private async invokePanel(panel: string, method: string, args: unknown[]): Promise<unknown> {
+    if (panel === PANEL_REMINDERS) return this.invokeRemindersPanel(method);
     if (panel === PANEL_TIMETABLE) return this.invokeTimetablePanel(method, args);
     if (panel === PANEL_CHAOXING) return this.invokeChaoxingPanel(method, args);
     if (panel !== PANEL_YUKETANG) throw new Error(`未知面板：${panel}`);
@@ -734,6 +741,24 @@ export class YixueWorld implements World {
 
   // ── 课表面板 ─────────────────────────────────────────────────────────
 
+  /** 「提醒设置」页签读当前生效配置；写由面板走框架的配置面。 */
+  private invokeRemindersPanel(method: string): unknown {
+    if (method !== 'get') throw new Error(`未知方法：${method}`);
+    const cfg = this.opts.cfg;
+    return {
+      leadHours: this.leadHours(),
+      finalHours: Math.min(this.finalHours(), this.leadHours()),
+      wakeOnDueSoon: cfg.wakeOnDueSoon === true,
+      wakeOnNewItem: cfg.wakeOnNewItem === true,
+      classRemindMinutes: this.classRemindMinutes(),
+      wakeOnClass: cfg.wakeOnClass === true,
+      stageReport: cfg.stageReport !== false,
+      stageMode: cfg.stageMode === 'fixed' ? 'fixed' : 'after',
+      stageFixedTime: this.stageFixedTime(),
+      tomorrowReport: cfg.tomorrowReport !== false,
+      tomorrowTime: this.tomorrowTime(),
+    };
+  }
   private async invokeTimetablePanel(method: string, args: unknown[]): Promise<unknown> {
     switch (method) {
       case 'overview':

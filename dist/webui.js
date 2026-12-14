@@ -28505,6 +28505,187 @@ function mondayOf2(termStartDate, week) {
 }
 var timetable_default = timetablePanel;
 
+// src/webui/reminders.ts
+var GROUP = "world:yixue";
+var copy = {
+  title: "\u63D0\u9192\u8BBE\u7F6E",
+  desc: "\u6539\u5B8C\u70B9\u4FDD\u5B58\uFF0C\u7ACB\u523B\u751F\u6548\uFF08\u540C\u65F6\u5199\u8FDB\u6269\u5C55\u914D\u7F6E\uFF0C\u9762\u677F\u548C\u914D\u7F6E\u9875\u770B\u5230\u7684\u662F\u540C\u4E00\u4EFD\uFF09\u3002",
+  homework: "\u4F5C\u4E1A\u4E0E\u8003\u8BD5",
+  leadHours: "\u63D0\u524D\u63D0\u9192\uFF08\u5C0F\u65F6\uFF09",
+  finalHours: "\u6700\u540E\u63D0\u9192\uFF08\u5C0F\u65F6\uFF09",
+  wakeDue: "\u4E34\u671F\u53EB\u9192\u5979",
+  wakeNew: "\u65B0\u4F5C\u4E1A\u53EB\u9192\u5979",
+  classSection: "\u4E0A\u8BFE\u63D0\u9192",
+  classMinutes: "\u8BFE\u524D\u591A\u5C11\u5206\u949F\u63D0\u9192\uFF080 = \u5173\u95ED\uFF09",
+  wakeClass: "\u4E0A\u8BFE\u63D0\u9192\u53EB\u9192\u5979",
+  stageSection: "\u4E0B\u9636\u6BB5\u8BFE\u7A0B\u9884\u62A5",
+  stageOn: "\u5F00\u542F\u9636\u6BB5\u9884\u62A5",
+  stageMode: "\u64AD\u62A5\u65F6\u673A",
+  stageAfter: "\u4E0A\u4E00\u9636\u6BB5\u4E0B\u8BFE\u540E",
+  stageFixed: "\u56FA\u5B9A\u65F6\u95F4",
+  stageTime: "\u56FA\u5B9A\u65F6\u95F4\uFF08HH:mm\uFF09",
+  tomorrowSection: "\u660E\u65E5\u8BFE\u7A0B\u64AD\u62A5",
+  tomorrowOn: "\u5F00\u542F\u660E\u65E5\u64AD\u62A5",
+  tomorrowTime: "\u64AD\u62A5\u65F6\u95F4\uFF0820:00 \u4E4B\u540E\uFF09",
+  save: "\u4FDD\u5B58",
+  saved: "\u5DF2\u4FDD\u5B58",
+  failed: "\u4FDD\u5B58\u5931\u8D25",
+  loading: "\u6B63\u5728\u8BFB\u53D6\u2026"
+};
+var CSS2 = `
+.rem { color:var(--ink,#1b1a1e); }
+.rem .wrap { display:flex; flex-direction:column; gap:14px; padding:8px 20px 32px; max-width:820px; }
+.rem h1 { font-size:18px; margin:0; font-weight:650; }
+.rem .sub { color:var(--ink-dim,#8b8b8f); font-size:12px; }
+.rem .card { border:1px solid var(--line,#e3e4e3); border-radius:12px; padding:14px; background:var(--sheet,#fbfbfb); }
+.rem .card h2 { font-size:13px; margin:0 0 10px; font-weight:600; }
+.rem .row { display:flex; align-items:center; gap:10px; padding:7px 0; font-size:13px; flex-wrap:wrap; }
+.rem .row label { flex:1; min-width:180px; }
+.rem .row input[type=number], .rem .row input[type=time], .rem .row select {
+  font:inherit; font-size:13px; padding:5px 8px; border:1px solid var(--line-2,#d0d2d0); border-radius:7px;
+  background:var(--sheet-2,#f2f3f2); color:inherit; width:110px;
+}
+.rem .row input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent,#00a870); }
+.rem button { font:inherit; border:1px solid var(--line-2,#d0d2d0); background:var(--sheet-2,#f2f3f2); color:inherit;
+  border-radius:8px; padding:7px 14px; cursor:pointer; }
+.rem button.primary { background:var(--accent,#00a870); border-color:var(--accent,#00a870); color:var(--on-accent,#fff); font-weight:600; }
+.rem .actions { display:flex; gap:10px; align-items:center; }
+`;
+var reminders_default = () => ({
+  mount: async (ctx) => {
+    const doc = ctx.root.ownerDocument;
+    ctx.root.classList.add("rem");
+    const style = doc.createElement("style");
+    style.textContent = CSS2;
+    const wrap = doc.createElement("div");
+    wrap.className = "wrap";
+    ctx.root.append(style, wrap);
+    const el2 = (tag, className = "", content) => {
+      const node = doc.createElement(tag);
+      if (className) node.className = className;
+      if (content != null) node.textContent = content;
+      return node;
+    };
+    const toast = el2("div", "sub");
+    let current = null;
+    try {
+      current = await ctx.invoke("get");
+    } catch {
+      current = null;
+    }
+    if (!current) {
+      wrap.append(el2("div", "sub", copy.loading));
+      return;
+    }
+    const settings = { ...current };
+    const render = () => {
+      wrap.innerHTML = "";
+      wrap.append(el2("h1", "", copy.title), el2("div", "sub", copy.desc));
+      const numberRow = (label, key, min, max) => {
+        const row = el2("div", "row");
+        row.append(el2("label", "", label));
+        const input = doc.createElement("input");
+        input.type = "number";
+        input.min = String(min);
+        input.max = String(max);
+        input.value = String(settings[key] ?? 0);
+        input.addEventListener("input", () => {
+          settings[key] = Number(input.value) || 0;
+        }, { signal: ctx.signal });
+        row.append(input);
+        return row;
+      };
+      const boolRow = (label, key) => {
+        const row = el2("div", "row");
+        row.append(el2("label", "", label));
+        const input = doc.createElement("input");
+        input.type = "checkbox";
+        input.checked = Boolean(settings[key]);
+        input.addEventListener("change", () => {
+          settings[key] = input.checked;
+          render();
+        }, { signal: ctx.signal });
+        row.append(input);
+        return row;
+      };
+      const timeRow = (label, key) => {
+        const row = el2("div", "row");
+        row.append(el2("label", "", label));
+        const input = doc.createElement("input");
+        input.type = "time";
+        input.value = settings[key] ?? "";
+        input.addEventListener("change", () => {
+          settings[key] = input.value;
+        }, { signal: ctx.signal });
+        row.append(input);
+        return row;
+      };
+      const homework = el2("div", "card");
+      homework.append(el2("h2", "", copy.homework));
+      homework.append(
+        numberRow(copy.leadHours, "leadHours", 1, 720),
+        numberRow(copy.finalHours, "finalHours", 1, 168),
+        boolRow(copy.wakeDue, "wakeOnDueSoon"),
+        boolRow(copy.wakeNew, "wakeOnNewItem")
+      );
+      wrap.append(homework);
+      const classCard = el2("div", "card");
+      classCard.append(el2("h2", "", copy.classSection), numberRow(copy.classMinutes, "classRemindMinutes", 0, 120), boolRow(copy.wakeClass, "wakeOnClass"));
+      wrap.append(classCard);
+      const stage = el2("div", "card");
+      stage.append(el2("h2", "", copy.stageSection), boolRow(copy.stageOn, "stageReport"));
+      if (settings.stageReport) {
+        const row = el2("div", "row");
+        row.append(el2("label", "", copy.stageMode));
+        const select = doc.createElement("select");
+        for (const [value, label] of [["after", copy.stageAfter], ["fixed", copy.stageFixed]]) {
+          const option = doc.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          if (settings.stageMode === value) option.selected = true;
+          select.append(option);
+        }
+        select.addEventListener("change", () => {
+          settings.stageMode = select.value === "fixed" ? "fixed" : "after";
+          render();
+        }, { signal: ctx.signal });
+        row.append(select);
+        stage.append(row);
+        if (settings.stageMode === "fixed") stage.append(timeRow(copy.stageTime, "stageFixedTime"));
+      }
+      wrap.append(stage);
+      const tomorrow = el2("div", "card");
+      tomorrow.append(el2("h2", "", copy.tomorrowSection), boolRow(copy.tomorrowOn, "tomorrowReport"));
+      if (settings.tomorrowReport) tomorrow.append(timeRow(copy.tomorrowTime, "tomorrowTime"));
+      wrap.append(tomorrow);
+      const actions = el2("div", "actions");
+      const save = el2("button", "primary", copy.save);
+      save.addEventListener("click", () => {
+        void ctx.setConfig(GROUP, {
+          "worlds.yixue.leadHours": settings.leadHours,
+          "worlds.yixue.finalHours": settings.finalHours,
+          "worlds.yixue.wakeOnDueSoon": settings.wakeOnDueSoon,
+          "worlds.yixue.wakeOnNewItem": settings.wakeOnNewItem,
+          "worlds.yixue.classRemindMinutes": settings.classRemindMinutes,
+          "worlds.yixue.wakeOnClass": settings.wakeOnClass,
+          "worlds.yixue.stageReport": settings.stageReport,
+          "worlds.yixue.stageMode": settings.stageMode,
+          "worlds.yixue.stageFixedTime": settings.stageFixedTime,
+          "worlds.yixue.tomorrowReport": settings.tomorrowReport,
+          "worlds.yixue.tomorrowTime": settings.tomorrowTime
+        }).then(() => {
+          toast.textContent = copy.saved;
+        }).catch((error) => {
+          toast.textContent = `${copy.failed}\uFF1A${error instanceof Error ? error.message : String(error)}`;
+        });
+      }, { signal: ctx.signal });
+      actions.append(save, toast);
+      wrap.append(actions);
+    };
+    render();
+  }
+});
+
 // src/webui/client.ts
 var FEED_TABS = [
   { key: "all", label: "\u5168\u90E8\u65E5\u5FD7" },
@@ -28513,7 +28694,7 @@ var FEED_TABS = [
   { key: "exam", label: "\u8BD5\u5377" },
   { key: "notice", label: "\u516C\u544A" }
 ];
-var CSS2 = `
+var CSS3 = `
 .ytk{--panel-bg:var(--paper,#f4f5f4);--panel-surface:var(--sheet,#fbfbfb);--panel-surface-2:var(--sheet-2,#f2f3f2);
 --panel-surface-3:var(--sheet-3,#e8e9e8);--panel-edge:var(--line,#e3e4e3);--panel-edge-2:var(--line-2,#d0d2d0);
 --panel-edge-strong:var(--line-strong,#aeb0ae);--panel-text:var(--ink,#1b1a1e);--panel-text-2:var(--ink-soft,#5c5c60);
@@ -28663,7 +28844,7 @@ var yuketangPanel = {
     const root = ctx.root;
     root.classList.add("ytk");
     const style = root.ownerDocument.createElement("style");
-    style.textContent = CSS2;
+    style.textContent = CSS3;
     const wrap = root.ownerDocument.createElement("div");
     wrap.className = "wrap";
     const toastEl = root.ownerDocument.createElement("div");
@@ -29020,7 +29201,7 @@ var chaoxingPanel = {
     const doc = ctx.root.ownerDocument;
     ctx.root.classList.add("ytk");
     const style = doc.createElement("style");
-    style.textContent = CSS2;
+    style.textContent = CSS3;
     const wrap = doc.createElement("div");
     wrap.className = "wrap";
     ctx.root.append(style, wrap);
@@ -29241,6 +29422,7 @@ var chaoxingPanel = {
 };
 var panels = {
   timetable: timetable_default,
+  reminders: reminders_default(),
   yuketang: yuketangPanel,
   chaoxing: chaoxingPanel
 };

@@ -6,6 +6,7 @@
  */
 import type { WebUiPanel, WebUiPanelContext } from 'cortico/web/shared/client-panel.ts';
 import timetablePanel from './timetable.ts';
+import remindersPanel from './reminders.ts';
 
 interface OverviewServer {
   key: string;
@@ -943,6 +944,7 @@ const chaoxingPanel: WebUiPanel = {
 
 const panels: Record<string, WebUiPanel> = {
   timetable: timetablePanel,
+  reminders: remindersPanel(),
   yuketang: yuketangPanel,
   chaoxing: chaoxingPanel,
 };
