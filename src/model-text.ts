@@ -65,7 +65,11 @@ export function renderStageReport(label: string, items: readonly EntryOccurrence
 /** 明日课程播报：只报有没有早八 + 三个阶段各自的课程名。 */
 export function renderTomorrowReport(date: string, items: readonly EntryOccurrence[]): string {
   if (!items.length) return `明天（${date}）没有课，好好休息。`;
-  const early = hasEarlyClass(items) ? '有早八' : '没有早八';
+  // 先把事实摆出来，判定线一起写，读的人自己也能核。
+  const first = items[0] as EntryOccurrence;
+  const early = hasEarlyClass(items)
+    ? `有早八（第一节 ${first.start} 开始，早于 09:00）`
+    : `没有早八（第一节 ${first.start} 开始，不早于 09:00）`;
   const parts = groupByStage(items).map((group) => {
     if (!group.items.length) return `${group.label}没课`;
     const names = group.items.map((item) => `《${item.entry.course}》`).join('、');

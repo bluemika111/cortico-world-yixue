@@ -92,6 +92,8 @@ export interface EntryOccurrence {
   /** 这一天的开始/结束钟点（HH:mm），来自节次表或时段自有的时间。 */
   start: string;
   end: string;
+  /** 这一天被临时调整过：改过时间/地点，或是临时加的课。 */
+  adjusted?: 'override' | 'add';
   /** 开始时刻的毫秒时间戳（按本地时区算）。 */
   startAt: number;
   endAt: number;
@@ -243,6 +245,7 @@ function applyExceptions(
       end,
       startAt: atClock(item.startAt, start),
       endAt: atClock(item.startAt, end),
+      adjusted: 'override',
       entry: {
         ...item.entry,
         ...(override.room ? { room: override.room } : {}),
@@ -276,6 +279,7 @@ function applyExceptions(
         date,
         day: offset + 1,
         week,
+        adjusted: 'add',
         start,
         end,
         startAt: atClock(dateMs, start),

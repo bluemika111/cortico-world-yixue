@@ -26899,6 +26899,7 @@ function applyExceptions(timetable, items, monday, week) {
       end,
       startAt: atClock(item.startAt, start),
       endAt: atClock(item.startAt, end),
+      adjusted: "override",
       entry: {
         ...item.entry,
         ...override.room ? { room: override.room } : {},
@@ -26930,6 +26931,7 @@ function applyExceptions(timetable, items, monday, week) {
         date,
         day: offset + 1,
         week,
+        adjusted: "add",
         start,
         end,
         startAt: atClock(dateMs, start),
@@ -28005,7 +28007,7 @@ var timetablePanel = {
           for (const item of starting) {
             const block = el(doc, "div", "lesson");
             block.style.background = item.entry.color ?? "#2F7CF6";
-            block.append(el(doc, "b", "", item.entry.course));
+            block.append(el(doc, "b", "", item.entry.course + (item.adjusted ? " \xB7\u4E34\u65F6" : "")));
             block.append(el(doc, "i", "", `${item.start}-${item.end}`));
             const room = item.entry.room ?? "";
             const teacher = item.entry.teacher ?? "";

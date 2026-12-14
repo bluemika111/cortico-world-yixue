@@ -391,7 +391,7 @@ const timetablePanel: WebUiPanel = {
           cell.rowSpan = span;          for (const item of starting) {
             const block = el(doc, 'div', 'lesson');
             block.style.background = item.entry.color ?? '#2F7CF6';
-            block.append(el(doc, 'b', '', item.entry.course));
+            block.append(el(doc, 'b', '', item.entry.course + (item.adjusted ? ' ·临时' : '')));
             block.append(el(doc, 'i', '', `${item.start}-${item.end}`));
             const room = item.entry.room ?? '';
             const teacher = item.entry.teacher ?? '';
