@@ -20,19 +20,24 @@ import {
 } from './client.ts';
 import { YIXUE_CONFIG_GROUP, type YixueConfigSection } from './config.ts';
 import { BrowserLogin, type LoginTarget } from './login.ts';
-import { renderCheckSummary, renderClassSoon, renderDueNotice, renderSessionProblem, renderStatus } from './model-text.ts';
+import { renderCheckSummary, renderClassSoon, renderDueNotice, renderSessionProblem, renderStageReport, renderStatus, renderTomorrowReport } from './model-text.ts';
 import { SERVERS, baseUrlOf, findServer, loginUrlOf, type YuketangServer } from './servers.ts';
 import { diffDueItems, type DueNotice, type StoredItem } from './state.ts';
 import { formatDue, toEpochMs } from './time.ts';
 import { ChaoxingClient, ChaoxingError, type ChaoxingCourse, type ChaoxingUser } from './chaoxing/client.ts';
 import {
+  STAGE_LABEL,
+  groupByStage,
+  hasEarlyClass,
   occurrencesInWeek,
   upcoming,
   weekOf,
   weekStartDate,
   type EntryOccurrence,
   type PeriodSlot,
+  type StageKey,
   type Timetable,
+  type TimetableException,
 } from './timetable/model.ts';
 import { TimetableStore } from './timetable/store.ts';
 
@@ -139,6 +144,10 @@ interface WorldState {
   sessionNotified: Record<string, number>;
   /** 已经提醒过的课：`<entryId>@<date>` → 提醒时刻。 */
   classNotified: Record<string, number>;
+  /** 阶段预报去重：`<date>:<stage>` → 时刻。 */
+  stageReported: Record<string, number>;
+  /** 明日播报最近一次的日期（YYYY-MM-DD）。 */
+  tomorrowReported?: string;
 }
 
 export interface YixueWorldOptions {
@@ -221,7 +230,7 @@ export class YixueWorld implements World {
   private running = false;
   private checking = false;
   private loaded = false;
-  private state: WorldState = { version: 1, items: {}, lastPollAt: 0, lastError: null, sessionNotified: {}, classNotified: {} };
+  private state: WorldState = { version: 1, items: {}, lastPollAt: 0, lastError: null, sessionNotified: {}, classNotified: {}, stageReported: {} };
   private readonly clock: () => number;
   private log: { warn(message: string, meta?: Record<string, unknown>): void };
   private readonly accounts: AccountStore;
@@ -373,6 +382,73 @@ export class YixueWorld implements World {
       }
     }
     if (changed) this.saveState();
+  }
+
+  /**
+   * 阶段预报与明日播报：跟上课提醒共用 30 秒一跳。
+   * 两种都用「日期 + 类型」去重，保证一天只响一次。
+   */
+  private async tickReports(): Promise<void> {
+    if (!this.running || !this.host) return;
+    const timetable = this.timetable.get();
+    if (!timetable) return;
+    const now = this.now();
+    const today = formatToday(now);
+
+    // ── 下阶段课程预报 ──
+    if (this.opts.cfg.stageReport === true) {
+      const todayItems = occurrencesInWeek(timetable, weekOf(now, timetable.termStartDate) ?? 0).filter(
+        (item) => item.date === today,
+      );
+      const stage = this.nextStage(todayItems, now, this.opts.cfg.stageMode === 'fixed', this.stageFixedTime());
+      if (stage && this.state.stageReported[`${today}:${stage.stage}`] == null) {
+        this.state.stageReported[`${today}:${stage.stage}`] = now;
+        this.saveState();
+        const text = renderStageReport(stage.label, stage.items);
+        await this.push('yixue.stage_report', text, this.opts.cfg.wakeOnClass === true ? 'flush' : 'piggyback', `stage:${today}:${stage.stage}`);
+      }
+    }
+
+    // ── 明日课程播报 ──
+    if (this.opts.cfg.tomorrowReport === true) {
+      const at = this.tomorrowTime();
+      const nowClock = clockOf(new Date(now).toTimeString().slice(0, 5)) ?? '00:00';
+      if (nowClock >= at && this.state.tomorrowReported !== today) {
+        const tomorrowMs = now + 86_400_000;
+        const tomorrowWeek = weekOf(tomorrowMs, timetable.termStartDate) ?? 0;
+        const items = occurrencesInWeek(timetable, tomorrowWeek).filter((item) => item.date === formatToday(tomorrowMs));
+        this.state.tomorrowReported = today;
+        this.saveState();
+        const text = renderTomorrowReport(formatToday(tomorrowMs), items);
+        await this.push('yixue.tomorrow_report', text, 'piggyback', `tomorrow:${today}`);
+      }
+    }
+  }
+
+  /** 该报哪个阶段：after=刚下课那一段的下一段；fixed=时间到了报当前之后的下一段。 */
+  private nextStage(
+    todayItems: readonly EntryOccurrence[],
+    now: number,
+    fixed: boolean,
+    fixedTime: string,
+  ): { stage: StageKey; label: string; items: EntryOccurrence[] } | null {
+    const groups = groupByStage(todayItems);
+    if (fixed) {
+      if ((clockOf(new Date(now).toTimeString().slice(0, 5)) ?? '00:00') < fixedTime) return null;
+      const upcomingGroup = groups.find((group) => group.items.some((item) => item.startAt > now));
+      return upcomingGroup ? { stage: upcomingGroup.stage, label: upcomingGroup.label, items: upcomingGroup.items } : null;
+    }
+    // after：找刚结束的那一段（30 分钟内下课），报它的下一段。
+    const justEnded = groups.find(
+      (group) => group.items.length > 0 && group.items.every((item) => item.endAt <= now) &&
+        now - Math.max(...group.items.map((item) => item.endAt)) < 30 * 60_000,
+    );
+    if (!justEnded) return null;
+    const order: StageKey[] = ['morning', 'afternoon', 'evening'];
+    const nextKey = order[order.indexOf(justEnded.stage) + 1];
+    if (!nextKey) return null;
+    const nextGroup = groups.find((group) => group.stage === nextKey);
+    return nextGroup ? { stage: nextGroup.stage, label: nextGroup.label, items: nextGroup.items } : null;
   }
 
   private async poll(): Promise<void> {
@@ -1028,6 +1104,17 @@ export class YixueWorld implements World {
     return Number.isFinite(value) ? clamp(value, 0, 120) : 15;
   }
 
+  /** 阶段预报的固定时间，HH:mm。 */
+  private stageFixedTime(): string {
+    return clockOf(this.opts.cfg.stageFixedTime) ?? '12:30';
+  }
+
+  /** 明日播报时间，HH:mm；限制在 20:00–23:59。 */
+  private tomorrowTime(): string {
+    const value = clockOf(this.opts.cfg.tomorrowTime) ?? '22:30';
+    return value < '20:00' ? '20:00' : value;
+  }
+
   private timeoutMs(): number {
     return clamp(Number(this.opts.cfg.timeoutMs) || 20_000, 3000, 120_000);
   }
@@ -1056,6 +1143,8 @@ export class YixueWorld implements World {
           lastError: typeof raw.lastError === 'string' ? raw.lastError : null,
           sessionNotified,
           classNotified: numberRecord(raw.classNotified),
+          stageReported: numberRecord(raw.stageReported),
+          ...(typeof raw.tomorrowReported === 'string' ? { tomorrowReported: raw.tomorrowReported } : {}),
         };
       }
     } catch (error) {
@@ -1089,6 +1178,17 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 const WEEKDAY_LABEL = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+/** `HH:mm` 规范化；给了非法值返回 null。 */
+function clockOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, '0')}:${match[2]}`;
+}
 
 /** `YYYY-MM-DD`，按本地时区。 */
 function formatToday(ms: number): string {

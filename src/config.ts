@@ -30,6 +30,16 @@ export interface YixueConfigSection {
   classRemindMinutes: number;
   /** 上课提醒叫醒她；关着时只排队。 */
   wakeOnClass: boolean;
+  /** 下阶段课程预报。 */
+  stageReport: boolean;
+  /** after=上一阶段下课后播报；fixed=每天固定时间播报。 */
+  stageMode: 'after' | 'fixed';
+  /** fixed 模式的播报时间 HH:mm。 */
+  stageFixedTime: string;
+  /** 明日课程播报。 */
+  tomorrowReport: boolean;
+  /** 明日播报时间 HH:mm（20:00 起）。 */
+  tomorrowTime: string;
 }
 
 export const YIXUE_DEFAULTS: YixueConfigSection = {
@@ -46,6 +56,11 @@ export const YIXUE_DEFAULTS: YixueConfigSection = {
   wakeOnNewItem: false,
   classRemindMinutes: 15,
   wakeOnClass: false,
+  stageReport: true,
+  stageMode: 'after',
+  stageFixedTime: '12:30',
+  tomorrowReport: true,
+  tomorrowTime: '22:30',
 };
 
 export const YIXUE_CONFIG_GROUP: ConfigGroup = {
@@ -137,6 +152,37 @@ export const YIXUE_CONFIG_GROUP: ConfigGroup = {
         type: 'boolean',
         title: '上课提醒叫醒她',
         description: '开着时上课提醒会把她叫醒，关着时只排队等下次活动。一天响好几次，默认关。',
+        'x-hot': true,
+      },
+      'worlds.yixue.stageReport': {
+        type: 'boolean',
+        title: '下阶段课程预报',
+        description: '按上午 / 下午 / 晚上分段，在上一阶段结束时（或固定时间）说一声下一阶段有什么课。',
+        'x-hot': true,
+      },
+      'worlds.yixue.stageMode': {
+        type: 'string',
+        title: '阶段预报时机',
+        description: 'after = 上一阶段最后一节课下课后播报；fixed = 每天在下方时间播报。',
+        enum: ['after', 'fixed'],
+        'x-hot': true,
+      },
+      'worlds.yixue.stageFixedTime': {
+        type: 'string',
+        title: '阶段预报固定时间',
+        description: 'HH:mm，只在「固定时间」模式下使用，默认 12:30。',
+        'x-hot': true,
+      },
+      'worlds.yixue.tomorrowReport': {
+        type: 'boolean',
+        title: '明日课程播报',
+        description: '每晚固定时间播报明天的课：有没有早八、上午 / 下午 / 晚上各有哪些课（只报课程名）。',
+        'x-hot': true,
+      },
+      'worlds.yixue.tomorrowTime': {
+        type: 'string',
+        title: '明日播报时间',
+        description: 'HH:mm，建议 20:00–23:59，默认 22:30。',
         'x-hot': true,
       },
     },

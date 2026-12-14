@@ -26852,14 +26852,14 @@ function occurrenceAt(entry, periods, dateMs) {
 function occurrencesInWeek(timetable, week) {
   const monday = weekStartDate(timetable.termStartDate, week);
   if (monday == null) return [];
-  const out = [];
+  const raw = [];
   for (const entry of timetable.entries) {
     if (!isActiveInWeek(entry.weeks, week)) continue;
     if (!(entry.day >= 1 && entry.day <= 7)) continue;
     const dateMs = monday + (entry.day - 1) * DAY_MS;
     const clock = occurrenceAt(entry, timetable.periods, dateMs);
     if (!clock) continue;
-    out.push({
+    raw.push({
       entry,
       date: formatDate(dateMs),
       day: entry.day,
@@ -26869,6 +26869,73 @@ function occurrencesInWeek(timetable, week) {
       startAt: atClock(dateMs, clock.start),
       endAt: atClock(dateMs, clock.end)
     });
+  }
+  return applyExceptions(timetable, raw, monday, week);
+}
+function applyExceptions(timetable, items, monday, week) {
+  const exceptions = timetable.exceptions ?? [];
+  if (!exceptions.length) return items.sort((a, b) => a.startAt - b.startAt);
+  const byDate = /* @__PURE__ */ new Map();
+  for (const item of exceptions) {
+    const list = byDate.get(item.date) ?? [];
+    list.push(item);
+    byDate.set(item.date, list);
+  }
+  const out = [];
+  for (const item of items) {
+    const list = byDate.get(item.date) ?? [];
+    const cancel = list.some((entry) => entry.kind === "cancel" && (!entry.entryId || entry.entryId === item.entry.id));
+    if (cancel) continue;
+    const override = list.find((entry) => entry.kind === "override" && entry.entryId === item.entry.id);
+    if (!override) {
+      out.push(item);
+      continue;
+    }
+    const start = override.start ?? item.start;
+    const end = override.end ?? item.end;
+    out.push({
+      ...item,
+      start,
+      end,
+      startAt: atClock(item.startAt, start),
+      endAt: atClock(item.startAt, end),
+      entry: {
+        ...item.entry,
+        ...override.room ? { room: override.room } : {},
+        ...override.teacher ? { teacher: override.teacher } : {},
+        ...override.note ? { note: override.note } : {}
+      }
+    });
+  }
+  for (let offset = 0; offset < 7; offset += 1) {
+    const dateMs = monday + offset * DAY_MS;
+    const date = formatDate(dateMs);
+    for (const added of byDate.get(date) ?? []) {
+      if (added.kind !== "add") continue;
+      const start = added.start ?? "08:00";
+      const end = added.end ?? start;
+      out.push({
+        entry: {
+          id: `x:${added.id}`,
+          course: added.course ?? "\u4E34\u65F6\u8BFE\u7A0B",
+          ...added.room ? { room: added.room } : {},
+          ...added.teacher ? { teacher: added.teacher } : {},
+          ...added.note ? { note: added.note } : {},
+          day: offset + 1,
+          startPeriod: added.startPeriod ?? 1,
+          endPeriod: added.endPeriod ?? added.startPeriod ?? 1,
+          weeks: { weeks: [week], structure: "all", text: String(week) },
+          color: colorOf(added.course ?? "\u4E34\u65F6\u8BFE\u7A0B")
+        },
+        date,
+        day: offset + 1,
+        week,
+        start,
+        end,
+        startAt: atClock(dateMs, start),
+        endAt: atClock(dateMs, end)
+      });
+    }
   }
   return out.sort((a, b) => a.startAt - b.startAt);
 }

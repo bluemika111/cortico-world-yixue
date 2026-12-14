@@ -1,7 +1,7 @@
 /** 课表存档：`<dataDir>/timetable.json`。只读写一个文件，坏了就当没有。 */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { PeriodSlot, Timetable, TimetableEntry } from './model.ts';
+import type { PeriodSlot, Timetable, TimetableEntry, TimetableException } from './model.ts';
 import { DEFAULT_PERIODS } from './model.ts';
 
 const FILE = 'timetable.json';
@@ -101,6 +101,7 @@ function normalize(input: Timetable): Timetable {
     1,
     ...entries.flatMap((entry) => entry.weeks.weeks),
   );
+  const exceptions = normalizeExceptions(input.exceptions);
   return {
     name: input.name?.trim() || '我的课表',
     termStartDate: input.termStartDate,
@@ -108,9 +109,38 @@ function normalize(input: Timetable): Timetable {
     periods,
     ...(input.periodsOrigin ? { periodsOrigin: input.periodsOrigin } : {}),
     entries,
+    ...(exceptions.length ? { exceptions } : {}),
     source: input.source ?? 'unknown',
     importedAt: Number(input.importedAt) || Date.now(),
   };
+}
+
+/** 临时调整：只保留字段齐全、日期合法的。 */
+function normalizeExceptions(raw: unknown): TimetableException[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TimetableException[] = [];
+  for (const item of raw) {
+    const entry = (item ?? {}) as Partial<TimetableException>;
+    if (typeof entry.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) continue;
+    if (entry.kind !== 'cancel' && entry.kind !== 'override' && entry.kind !== 'add') continue;
+    if (entry.kind !== 'add' && !entry.entryId) continue;
+    if (entry.kind === 'add' && !entry.course?.trim()) continue;
+    out.push({
+      id: typeof entry.id === 'string' && entry.id ? entry.id : `x${out.length}${entry.date.replace(/-/g, '')}`,
+      date: entry.date,
+      kind: entry.kind,
+      ...(entry.entryId ? { entryId: entry.entryId } : {}),
+      ...(entry.course?.trim() ? { course: entry.course.trim() } : {}),
+      ...(entry.room ? { room: entry.room } : {}),
+      ...(entry.teacher ? { teacher: entry.teacher } : {}),
+      ...(typeof entry.start === 'string' && /^\d{2}:\d{2}$/.test(entry.start) ? { start: entry.start } : {}),
+      ...(typeof entry.end === 'string' && /^\d{2}:\d{2}$/.test(entry.end) ? { end: entry.end } : {}),
+      ...(Number(entry.startPeriod) > 0 ? { startPeriod: Number(entry.startPeriod) } : {}),
+      ...(Number(entry.endPeriod) > 0 ? { endPeriod: Number(entry.endPeriod) } : {}),
+      ...(entry.note ? { note: entry.note } : {}),
+    });
+  }
+  return out;
 }
 
 function fixPeriod(slot: PeriodSlot, index: number): PeriodSlot {

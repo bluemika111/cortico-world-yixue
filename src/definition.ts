@@ -63,6 +63,20 @@ export const YIXUE: WorldDefinition<YixueConfigSection> = {
           en: 'A class from the imported timetable is about to start (15 minutes ahead by default); the text gives the course, its time, room, teacher and how many minutes are left.',
         },
       },
+      {
+        type: 'yixue.stage_report',
+        description: {
+          zh: '课表的下一阶段（上午 / 下午 / 晚上）快开始了：上一阶段最后一节课下课后，或到设定的固定时间播报；正文列出该阶段有哪些课与开始时间。',
+          en: 'The next stage of the day (morning / afternoon / evening) is coming up, reported after the previous stage ends or at a fixed time; the text lists that stage\'s courses and start times.',
+        },
+      },
+      {
+        type: 'yixue.tomorrow_report',
+        description: {
+          zh: '每晚固定时间播报明天的课：有没有早八（第一节课 09:00 前开始），以及上午 / 下午 / 晚上各有哪些课；只说课程名，不带时间地点老师。',
+          en: 'A nightly report of tomorrow\'s timetable: whether there is an early class (first class before 09:00) and which courses fall in the morning, afternoon and evening, by course name only.',
+        },
+      },
     ],
   },
 };

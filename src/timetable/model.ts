@@ -53,9 +53,32 @@ export interface Timetable {
   /** 节次表从哪来：默认那份 / 用户自己填的 / 从上一份课表继承的。 */
   periodsOrigin?: 'default' | 'user' | 'derived';
   entries: TimetableEntry[];
+  /** 临时调整：停课、改时间地点、临时加课。按日期生效，不改原表。 */
+  exceptions?: TimetableException[];
   /** 来源说明：csv / xls / ics / share。 */
   source: string;
   importedAt: number;
+}
+
+/** 一条临时调整，只影响它指的那一天。 */
+export interface TimetableException {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** cancel=停课；override=改这条课的时间/地点；add=临时加一节课。 */
+  kind: 'cancel' | 'override' | 'add';
+  /** cancel / override 指向原课时。 */
+  entryId?: string;
+  /** add / override 用的字段。 */
+  course?: string;
+  room?: string;
+  teacher?: string;
+  /** HH:mm */
+  start?: string;
+  end?: string;
+  startPeriod?: number;
+  endPeriod?: number;
+  note?: string;
 }
 
 export interface EntryOccurrence {
@@ -154,21 +177,21 @@ export function occurrenceAt(
   return { start, end };
 }
 
-/** 某一周的全部上课时段，按时间排序。 */
+/** 某一周的全部上课时段，按时间排序；已套用「临时调整」。 */
 export function occurrencesInWeek(
   timetable: Timetable,
   week: number,
 ): EntryOccurrence[] {
   const monday = weekStartDate(timetable.termStartDate, week);
   if (monday == null) return [];
-  const out: EntryOccurrence[] = [];
+  const raw: EntryOccurrence[] = [];
   for (const entry of timetable.entries) {
     if (!isActiveInWeek(entry.weeks, week)) continue;
     if (!(entry.day >= 1 && entry.day <= 7)) continue;
     const dateMs = monday + (entry.day - 1) * DAY_MS;
     const clock = occurrenceAt(entry, timetable.periods, dateMs);
     if (!clock) continue;
-    out.push({
+    raw.push({
       entry,
       date: formatDate(dateMs),
       day: entry.day,
@@ -179,8 +202,143 @@ export function occurrencesInWeek(
       endAt: atClock(dateMs, clock.end),
     });
   }
+  return applyExceptions(timetable, raw, monday, week);
+}
+
+/**
+ * 套用临时调整：停课（去掉）、改时间地点（覆盖）、临时加课（追加）。
+ * 例外按日期匹配，所以改了某一天不会影响其它周。
+ */
+function applyExceptions(
+  timetable: Timetable,
+  items: EntryOccurrence[],
+  monday: number,
+  week: number,
+): EntryOccurrence[] {
+  const exceptions = timetable.exceptions ?? [];
+  if (!exceptions.length) return items.sort((a, b) => a.startAt - b.startAt);
+
+  const byDate = new Map<string, TimetableException[]>();
+  for (const item of exceptions) {
+    const list = byDate.get(item.date) ?? [];
+    list.push(item);
+    byDate.set(item.date, list);
+  }
+
+  const out: EntryOccurrence[] = [];
+  for (const item of items) {
+    const list = byDate.get(item.date) ?? [];
+    const cancel = list.some((entry) => entry.kind === 'cancel' && (!entry.entryId || entry.entryId === item.entry.id));
+    if (cancel) continue;
+    const override = list.find((entry) => entry.kind === 'override' && entry.entryId === item.entry.id);
+    if (!override) {
+      out.push(item);
+      continue;
+    }
+    const start = override.start ?? item.start;
+    const end = override.end ?? item.end;
+    out.push({
+      ...item,
+      start,
+      end,
+      startAt: atClock(item.startAt, start),
+      endAt: atClock(item.startAt, end),
+      entry: {
+        ...item.entry,
+        ...(override.room ? { room: override.room } : {}),
+        ...(override.teacher ? { teacher: override.teacher } : {}),
+        ...(override.note ? { note: override.note } : {}),
+      },
+    });
+  }
+
+  // 临时加课：只在这一周里、且日期落在周一到周日之间。
+  for (let offset = 0; offset < 7; offset += 1) {
+    const dateMs = monday + offset * DAY_MS;
+    const date = formatDate(dateMs);
+    for (const added of byDate.get(date) ?? []) {
+      if (added.kind !== 'add') continue;
+      const start = added.start ?? '08:00';
+      const end = added.end ?? start;
+      out.push({
+        entry: {
+          id: `x:${added.id}`,
+          course: added.course ?? '临时课程',
+          ...(added.room ? { room: added.room } : {}),
+          ...(added.teacher ? { teacher: added.teacher } : {}),
+          ...(added.note ? { note: added.note } : {}),
+          day: offset + 1,
+          startPeriod: added.startPeriod ?? 1,
+          endPeriod: added.endPeriod ?? added.startPeriod ?? 1,
+          weeks: { weeks: [week], structure: 'all', text: String(week) },
+          color: colorOf(added.course ?? '临时课程'),
+        },
+        date,
+        day: offset + 1,
+        week,
+        start,
+        end,
+        startAt: atClock(dateMs, start),
+        endAt: atClock(dateMs, end),
+      });
+    }
+  }
+
   return out.sort((a, b) => a.startAt - b.startAt);
 }
+
+/** 某一天的上课时段（周次 + 临时调整都已套好）。 */
+export function occurrencesOnDate(timetable: Timetable, dateMs: number, now: number): EntryOccurrence[] {
+  const week = weekOf(dateMs, timetable.termStartDate);
+  if (week == null || week < 1) return [];
+  const date = formatDate(dateMs);
+  void now;
+  return occurrencesInWeek(timetable, week).filter((item) => item.date === date);
+}
+
+export type StageKey = 'morning' | 'afternoon' | 'evening';
+
+export const STAGE_LABEL: Record<StageKey, string> = {
+  morning: '上午',
+  afternoon: '下午',
+  evening: '晚上',
+};
+
+/** 按开始钟点分段：12 点前上午，18 点前下午，其余晚上。 */
+export function stageOf(clock: string): StageKey {
+  const hour = Number(clock.slice(0, 2));
+  if (!Number.isFinite(hour)) return 'morning';
+  if (hour < 12) return 'morning';
+  if (hour < 18) return 'afternoon';
+  return 'evening';
+}
+
+export interface StageGroup {
+  stage: StageKey;
+  label: string;
+  items: EntryOccurrence[];
+}
+
+/** 把一天的课按上午/下午/晚上分组，三个阶段都返回（没课的是空数组）。 */
+export function groupByStage(items: readonly EntryOccurrence[]): StageGroup[] {
+  const groups: Record<StageKey, EntryOccurrence[]> = { morning: [], afternoon: [], evening: [] };
+  for (const item of items) groups[stageOf(item.start)].push(item);
+  return (['morning', 'afternoon', 'evening'] as StageKey[]).map((stage) => ({
+    stage,
+    label: STAGE_LABEL[stage],
+    items: groups[stage],
+  }));
+}
+
+/** 早八：当天第一节课 09:00 前开始（不含 9:00）。 */
+export function hasEarlyClass(items: readonly EntryOccurrence[]): boolean {
+  const first = items[0];
+  if (!first) return false;
+  const hour = Number(first.start.slice(0, 2));
+  const minute = Number(first.start.slice(3, 5));
+  return hour * 60 + minute < 9 * 60;
+}
+
 
 /** 从 now 往后最近的几节课。 */
 export function upcoming(timetable: Timetable, now: number, limit = 5): EntryOccurrence[] {

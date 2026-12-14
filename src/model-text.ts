@@ -1,7 +1,7 @@
 /** 交给模型的事件正文与工具回执，只写 World 能确认的事实。 */
 import type { DueItem, DueKind } from './client.ts';
 import type { NoticeStage } from './state.ts';
-import type { EntryOccurrence } from './timetable/model.ts';
+import { groupByStage, hasEarlyClass, type EntryOccurrence } from './timetable/model.ts';
 import { formatDue, formatRemaining } from './time.ts';
 
 const KIND_LABEL: Record<DueKind, string> = {
@@ -53,6 +53,25 @@ export function renderClassSoon(item: EntryOccurrence, minutesLeft: number): str
   const teacher = item.entry.teacher ? `，老师 ${item.entry.teacher}` : '';
   const when = minutesLeft <= 0 ? '马上开始' : `${minutesLeft} 分钟后开始`;
   return `课表提醒：「${item.entry.course}」${item.start}-${item.end}，${when}${room}${teacher}（${item.date}）。`;
+}
+
+/** 下阶段课程预报：上午 / 下午 / 晚上。 */
+export function renderStageReport(label: string, items: readonly EntryOccurrence[]): string {
+  if (!items.length) return `${label}没有课。`;
+  const list = items.map((item) => `「${item.entry.course}」${item.start}`).join('、');
+  return `${label}有 ${items.length} 节：${list}。`;
+}
+
+/** 明日课程播报：只报有没有早八 + 三个阶段各自的课程名。 */
+export function renderTomorrowReport(date: string, items: readonly EntryOccurrence[]): string {
+  if (!items.length) return `明天（${date}）没有课，好好休息。`;
+  const early = hasEarlyClass(items) ? '有早八' : '没有早八';
+  const parts = groupByStage(items).map((group) => {
+    if (!group.items.length) return `${group.label}没课`;
+    const names = group.items.map((item) => `《${item.entry.course}》`).join('、');
+    return `${group.label}有 ${names}`;
+  });
+  return `明天（${date}）${early}：${parts.join('，')}。`;
 }
 
 export interface StatusFacts {
