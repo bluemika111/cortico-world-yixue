@@ -12,10 +12,10 @@ function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 }
 
-function fakeHost(): { host: WorldHost; pushes: Array<{ type: string; text: string; senderKey?: string }> } {
-  const pushes: Array<{ type: string; text: string; senderKey?: string }> = [];
+function fakeHost(): { host: WorldHost; pushes: Array<{ type: string; text: string; senderKey?: string; origin?: string }> } {
+  const pushes: Array<{ type: string; text: string; senderKey?: string; origin?: string }> = [];
   const host = {
-    pushEvent: async (event: { type: string; text: string; senderKey?: string }) => {
+    pushEvent: async (event: { type: string; text: string; senderKey?: string; origin?: string }) => {
       pushes.push(event);
       return { ...event, cursor: pushes.length };
     },
@@ -63,6 +63,8 @@ describe('YixueWorld', () => {
       expect(result.items).toHaveLength(1);
       expect(pushes).toHaveLength(1);
       expect(pushes[0].type).toBe('yixue.new_item');
+      // 外部环境事件：交给框架按 external 做隔离投递，不能伪装成 internal。
+      expect(pushes[0].origin).toBe('external');
       expect(pushes[0].senderKey).toBe('changjiang:42:7');
       expect(pushes[0].text).toContain('线性代数');
       expect(pushes[0].text).toContain('第二章作业');

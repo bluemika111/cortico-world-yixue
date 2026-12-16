@@ -617,7 +617,7 @@ export class YixueWorld implements World {
     if (!host) return null;
     try {
       return await host.pushEvent(
-        { type, ts: nowIso(this.opts.timezone), source: this.id, origin: 'internal', senderKey, text },
+        { type, ts: nowIso(this.opts.timezone), source: this.id, origin: 'external', senderKey, text },
         { trigger },
       );
     } catch (error) {
