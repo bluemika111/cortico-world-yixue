@@ -428,7 +428,7 @@ export class YixueWorld implements World {
         this.state.tomorrowReported = today;
         this.saveState();
         const text = renderTomorrowReport(formatToday(tomorrowMs), items);
-        await this.push('yixue.tomorrow_report', text, 'piggyback', `tomorrow:${today}`);
+        await this.push('yixue.tomorrow_report', text, 'flush', `tomorrow:${today}`);
       }
     }
   }
